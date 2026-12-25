@@ -41,6 +41,7 @@ class HAMqttBridge:
         self.events = 0
         self.last_event_topic: str | None = None
         self.last_result: Any = None
+        self.stage = "idle"
 
     # ------------------------------------------------------------------
     def start(self, *_args: Any, **_kwargs: Any) -> None:
@@ -85,6 +86,7 @@ class HAMqttBridge:
                     self.connected = False
                     await asyncio.sleep(5)
                     continue
+                self.stage = "connecting"
                 async with aiohttp.ClientSession() as sess:
                     self._sess = sess
                     async with sess.ws_connect("ws://supervisor/core/websocket", heartbeat=30) as ws:
@@ -102,20 +104,25 @@ class HAMqttBridge:
                         elif data.get("type") != "auth_ok":
                             raise RuntimeError("HA websocket: unexpected message %s" % data.get("type"))
                         self.connected = True
+                        self.stage = "auth_ok"
                         self.last_error = None
                         self._msg_id = 0
                         await self._subscribe_all(ws)
+                        self.stage = "subscribed"
                         try:
                             self.on_status(True)
                         except Exception:  # noqa: BLE001
                             pass
                         self.publish(self.availability_topic, "online", retain=True)
+                        self.stage = "loop"
                         async for msg in ws:
+                            self.stage = "msg:" + str(msg.type)
                             if msg.type == aiohttp.WSMsgType.TEXT:
                                 try:
                                     data = json.loads(msg.data)
                                 except Exception:  # noqa: BLE001
                                     continue
+                                self.stage = "json:" + str(data.get("type"))
                                 if data.get("type") == "event":
                                     ev = data.get("event") or {}
                                     topic = ev.get("topic")
@@ -144,6 +151,7 @@ class HAMqttBridge:
                 raise
             except Exception as err:  # noqa: BLE001
                 self.last_error = str(err)
+                self.stage = "error: " + str(err)
                 _LOGGER.warning("HA MQTT link unavailable: %s", err)
             finally:
                 self.connected = False
