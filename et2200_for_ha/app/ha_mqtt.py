@@ -109,6 +109,7 @@ class HAMqttBridge:
                         await ws.send_json({"id": 900, "type": "get_config"})
                         self._msg_id = 900
                         await self._subscribe_all(ws)
+                        self._msg_id = 999
                         await ws.send_json({"id": 999, "type": "get_config"})
                         self.stage = "subscribed"
                         try:
@@ -148,6 +149,8 @@ class HAMqttBridge:
                                         _LOGGER.warning("on_frame failed: %s", err)
                                 elif data.get("type") == "result":
                                     self.last_result = {k: data.get(k) for k in ("id", "success", "error", "code")}
+                                    if data.get("id") == 999:
+                                        await self._subscribe_all(ws)
                                     if not data.get("success", True):
                                         self.last_error = str(data.get("error") or data.get("code") or "subscribe failed")
                             elif msg.type == aiohttp.WSMsgType.ERROR:
