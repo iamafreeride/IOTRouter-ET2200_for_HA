@@ -109,6 +109,7 @@ class HAMqttBridge:
                         await ws.send_json({"id": 900, "type": "get_config"})
                         self._msg_id = 900
                         await self._subscribe_all(ws)
+                        await ws.send_json({"id": 999, "type": "get_config"})
                         self.stage = "subscribed"
                         try:
                             self.on_status(True)
