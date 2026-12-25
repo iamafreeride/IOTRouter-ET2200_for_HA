@@ -41,6 +41,7 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
      brokers are searched.
    - Subscribes to ET2200 pub topics (default `ET2200/+/+/pub/#`, editable in
      **Settings → Discovery settings**) and publishes Home Assistant Discovery + sensor states.
+   - If the ET2200 has an enabled MQTT Socket, the add-on **also automatically connects to that Socket's broker** using the socket's own address and credentials (read from the ET2200 only, never shown or committed). So just enabling the Socket is enough for the add-on to receive and decode its data.
 2. **Built-in TCP / UDP receiver** (optional)
    - Toggle on the Settings tab; defaults: TCP `19000/tcp`, UDP `19001/udp`.
    - Handles fragmented / coalesced TCP, CRC resync and ASCII-HEX datagrams as fallback.

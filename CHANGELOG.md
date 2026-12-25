@@ -5,6 +5,7 @@
   the MQTT broker automatically again (saved connection settings → Supervisor MQTT service →
   add-on options), so decoded RS485 data and HA Discovery/state are always published without a UI switch.
 - Added the official IOTRouter add-on icon (`icon.png`, `logo.png`).
+- Added automatic MQTT clients for the brokers used by enabled ET2200 MQTT sockets (address + credentials read from the socket configuration). Enabling a socket is enough to receive/decode RS485 data again — no local MQTT UI setting is involved.
 - Documentation: local-MQTT page/switch description removed; automatic MQTT behaviour documented.
 
 ## 1.0.0 — 2026-12-25

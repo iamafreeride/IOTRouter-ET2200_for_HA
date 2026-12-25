@@ -36,6 +36,7 @@
    - **不需要在網頁上設定 MQTT，也沒有「啟用／停用本機 MQTT」開關**；不會自動搜尋未知的 broker。
    - 訂閱 ET2200 的 pub 主題（預設 `ET2200/+/+/pub/#`，可在「設定 → Discovery 設定」修改），
      並發佈 Home Assistant Discovery 與感測器狀態值。
+   - 若 ET2200 有已啟用的 MQTT Socket，add-on 也會**自動用該 Socket 的 broker 位址與帳密**再多連一條 client（帳密只讀取 ET2200 Socket 設定，不寫入 repo／不顯示）；所以只要把 Socket 打開，add-on 就會收到並解碼資料。
 2. **內建 TCP / UDP 接收**（選用）
    - 可於「設定」分頁開關；預設 TCP `19000/tcp`、UDP `19001/udp`。
    - 支援分段／黏包 TCP、CRC 重同步、ASCII HEX 封包後備。
