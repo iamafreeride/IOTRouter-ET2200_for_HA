@@ -370,6 +370,7 @@ class Addon:
         LOG.warning("supervisor mqtt discovery gave no broker; debug=%s", self.discovery_debug)
         return "", 1883, "", ""
 
+    @staticmethod
     def _poll_interval(dev: dict[str, Any]) -> float:
         try:
             iv = float(dev.get("poll_interval") or 3)
