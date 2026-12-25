@@ -117,9 +117,7 @@ class HAMqttBridge:
                         self.publish(self.availability_topic, "online", retain=True)
                         self.stage = "loop"
                         while True:
-                            msg = await ws.receive(timeout=60)
-                            if msg.type == aiohttp.WSMsgType.TIMEOUT:
-                                continue
+                            msg = await ws.receive()
                             if msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING, aiohttp.WSMsgType.CLOSED):
                                 break
                             self.stage = "msg:" + str(msg.type)
