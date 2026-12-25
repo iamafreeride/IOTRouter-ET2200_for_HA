@@ -202,6 +202,8 @@ class Addon:
         self.mqtt: MQTTBridge | None = None
         self.extra_mqtt: MQTTBridge | None = None
         self.extra_mqtt_status: dict[str, Any] = {"connected": False, "last_error": None}
+        self.socket_bridges: dict[tuple, MQTTBridge] = {}
+        self._socket_brokers: list[tuple] = []
         self.receivers = Receivers(self)
         self.poll_stats: dict[str, Any] = {"last_ts": 0.0, "sent": 0, "requests": 0, "topics": []}
         self._poll_task: asyncio.Task | None = None
@@ -326,6 +328,9 @@ class Addon:
                                 client_id=(str(s.get("mqtt_client_client_id") or "").strip() or None))
             self.extra_mqtt = bridge
             bridge.start(host, port, username, password, self.mqtt_topics())
+        for b in self.socket_bridges.values():
+            b.set_topics(self.mqtt_topics())
+        self.apply_socket_bridges()
         await self.receivers.apply(bool(s.get("tcp_listen_enabled", True)),
                                     int(s.get("tcp_listen_port") or 19000),
                                     bool(s.get("udp_listen_enabled", True)),
@@ -525,6 +530,21 @@ class Addon:
             self.et2200_cache = {"ok": False, "error": "et2200_host not configured"}
             return
         snap = await self.et2200.snapshot()
+        brokers: list[tuple] = []
+        for sock in snap.get("sockets") or []:
+            try:
+                if int(sock.get("type") or 0) != 3:
+                    continue
+                m = sock.get("mqtt") or {}
+                host = str(sock.get("addr") or "").strip()
+                if not host:
+                    continue
+                brokers.append((host, int(sock.get("port") or 1883),
+                                str(m.get("user") or ""), str(m.get("passwd") or "")))
+            except (TypeError, ValueError):
+                continue
+        self._socket_brokers = brokers
+        self.apply_socket_bridges()
         # never keep / serve plaintext passwords (WiFi, MQTT ...) in the cache
         self.et2200_cache = mask_secrets(snap)
         self.et2200_cache_ts = time.time()
@@ -573,8 +593,46 @@ class Addon:
                 pass
 
     def _bridges(self) -> list[MQTTBridge]:
-        """The single MQTT client (only when enabled on the MQTT page)."""
-        return [self.extra_mqtt] if self.extra_mqtt is not None else []
+        """All automatic MQTT clients (HA broker + brokers used by ET2200 sockets)."""
+        out: list[MQTTBridge] = []
+        if self.extra_mqtt is not None:
+            out.append(self.extra_mqtt)
+        out.extend(self.socket_bridges.values())
+        return out
+
+    def apply_socket_bridges(self) -> None:
+        """Keep one automatic MQTT client per broker used by an enabled ET2200 socket.
+
+        This needs no user configuration: the broker address and credentials are
+        read from the ET2200 Socket settings.  Therefore merely enabling a socket
+        (MQTT) is enough for the add-on to receive the RS485 frames and decode them.
+        """
+        main = (str(self.mqtt_status.get("host") or "").strip().lower(),
+                int(self.mqtt_status.get("port") or 0), str(self.mqtt_status.get("username") or ""))
+        wanted: dict[tuple, bool] = {}
+        for key in self._socket_brokers:
+            try:
+                host, port, username, _password = key
+                if (str(host).strip().lower(), int(port), str(username)) == main:
+                    continue
+                wanted[key] = True
+            except (TypeError, ValueError):
+                continue
+        for key, br in list(self.socket_bridges.items()):
+            if key not in wanted:
+                try:
+                    br.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+                self.socket_bridges.pop(key, None)
+        for key in wanted:
+            if key in self.socket_bridges:
+                continue
+            host, port, username, password = key
+            bridge = MQTTBridge(self._on_mqtt_frame, lambda _connected: None)
+            self.socket_bridges[key] = bridge
+            bridge.start(str(host), int(port), str(username), str(password), self.mqtt_topics())
+            LOG.info("auto MQTT client for ET2200 socket broker %s:%s", host, port)
 
     # ------------------------------------------------------------------ frame handling
     def handle_frame(self, payload: bytes, via: str = "mqtt", topic: str = "") -> dict[str, Any]:
@@ -752,6 +810,9 @@ class Addon:
             "mqtt": m,
             "mqtt_discovery": {},
             "extra_mqtt": extra,
+            "socket_mqtt": [{"host": k[0], "port": k[1], "connected": bool(b.connected),
+                             "last_error": b.last_error}
+                            for k, b in self.socket_bridges.items()],
             "local_poll": {"enabled": bool([d for d in devices if d.get("enabled", True) and d.get("local_poll") is not False]),
                            "count": len([d for d in devices if d.get("enabled", True) and d.get("local_poll") is not False]),
                            "devices": {str(d.get("id")): {"enabled": d.get("local_poll") is not False,

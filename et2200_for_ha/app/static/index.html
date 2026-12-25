@@ -530,6 +530,7 @@ function renderStatus() {
   $("mqtt-info").innerHTML = [
     ["MQTT 連線", exTxt],
     ["Broker", esc(mq.host || "") + ":" + esc(mq.port || "")],
+    ["Socket MQTT（自動）", ((s.socket_mqtt || []).length ? (s.socket_mqtt || []).map(x => (x.connected ? '<span class="pill ok">已連線</span> ' : '<span class="pill bad">未連線</span> ') + esc(x.host || "") + ":" + esc(x.port || "")).join(" ・ ") : "—")],
     ["ET2200 資料出口（Socket）", ((et.sockets || []).filter(x => x.type > 0).length ? ('<span class="pill ok">' + (et.sockets || []).filter(x => x.type > 0).length + ' 條啟用</span>') : '<span class="pill bad">全部停用 — ET2200 無法送出 RS485 資料</span>')],
     ["訂閱 topics", '<span class="mono">' + esc((mq.topics || []).join(", ")) + "</span>"],
     ["本機輪詢", poll.enabled ? ('<span class="pill ok">啟用</span> ' + esc(poll.count) + ' 台（各裝置設定）・ 已送出 ' + esc(((poll.stats || {}).sent) || 0) + ' 次') : '未啟用'],
