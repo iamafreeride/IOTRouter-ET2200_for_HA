@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.0.1 (V1.01) (English)
+# IOTRouter ET2200 for Home Assistant — V1.0.2 (V1.02) (English)
 
 [繁體中文](README.zh-TW.md) ｜ [Language index](README.md)
 
@@ -34,13 +34,13 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
 
 ### Receive paths
 
-1. **MQTT (automatic connection, no settings needed)**
-   - On start-up the add-on connects to the HA MQTT broker automatically (saved connection
-     settings first, then the Supervisor MQTT service, then the add-on options).
-   - **No MQTT settings are needed on the web UI**; the add-on handles the connection automatically.
-   - Subscribes to ET2200 pub topics (default `ET2200/+/+/pub/#`, editable in
-     **Settings → Discovery settings**) and publishes Home Assistant Discovery + sensor states.
-   - If the ET2200 has an enabled MQTT Socket, the add-on **also automatically connects to that Socket's broker** using the socket's own address and credentials (read from the ET2200 only, never shown or committed). So just enabling the Socket is enough for the add-on to receive and decode its data.
+1. **Through Home Assistant's MQTT integration (no MQTT client in the add-on)**
+   - The add-on **contains no MQTT client** and does not connect to any MQTT broker directly.
+   - It subscribes to the ET2200 pub topics (default `ET2200/+/+/pub/#`, editable in
+     **Settings → Discovery settings**) via the Home Assistant WebSocket API, and publishes
+     Discovery / state through the HA `mqtt.publish` service. HA's MQTT integration owns the
+     broker connection (the MQTT integration must be configured in HA).
+   - Therefore the ET2200 MQTT socket must point to the **same broker that HA's MQTT integration uses**.
 2. **Built-in TCP / UDP receiver** (optional)
    - Toggle on the Settings tab; defaults: TCP `19000/tcp`, UDP `19001/udp`.
    - Handles fragmented / coalesced TCP, CRC resync and ASCII-HEX datagrams as fallback.
@@ -48,10 +48,10 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
    - In **RS485 devices → Edit / registers**:
      - **Local polling**: Yes / No
      - **Poll interval (s)**: 1–3600
-     - **Registers to poll (keys)**: comma-separated (blank = all enabled registers)
-   - The add-on builds Modbus RTU read requests and publishes them to the ET2200's MQTT
-     **sub** topic. ET2200 forwards them to RS485 and replies on the **pub** topic, which is
-     decoded here.
+     - **Registers to poll**: manually enter register keys or addresses (e.g. `temperature` or `0,1`), comma-separated; blank = all enabled registers
+   - The add-on builds Modbus RTU read requests and publishes them to the ET2200's **sub**
+     topic through HA's `mqtt.publish`. ET2200 forwards them to RS485 and replies on the
+     **pub** topic, which is decoded here.
    - **No ET2200 serial heartbeat configuration is required.**
 
 > **Important limitation**: RS485 is wired to the ET2200 UART only. The ET2200 must have
@@ -107,8 +107,8 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
 | `discovery_prefix` | Home Assistant MQTT Discovery prefix, default `homeassistant` |
 | `node_prefix` | State topic prefix, default `et2200_for_ha` |
 
-TCP/UDP receivers and per-device polling are configured in the add-on web UI; the MQTT connection
-is automatic and needs no web configuration. No site-specific credentials are stored in the repository.
+TCP/UDP receivers and per-device polling are configured in the add-on web UI; the add-on has no
+MQTT client and uses HA's own MQTT integration. No site-specific credentials are stored in the repository.
 
 ### Network ports
 
@@ -144,6 +144,11 @@ python -m unittest discover -s tests
 ```
 
 Dependencies: see `et2200_for_ha/app/requirements.txt`.
+
+## UI controls
+
+- Right end of the tab bar: **Refresh** re-reads the ET2200 and all connection states; **Clear** clears received-frame/decode counters and register history.
+- Discovery prefix / Node prefix are synchronised with the add-on Configuration (YAML options): loaded from YAML at start-up and written back to add-on options when saved in the web UI.
 
 ## License and icon
 

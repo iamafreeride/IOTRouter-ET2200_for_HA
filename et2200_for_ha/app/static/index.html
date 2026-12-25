@@ -74,7 +74,8 @@ pre.out{background:#0f2233;color:#c6e5ff;border-radius:8px;padding:10px 12px;fon
 .devlog-body{height:210px;overflow-y:auto;padding:4px 8px;font-size:12px;line-height:1.5}
 .devlog-body .logline{border-bottom:1px dashed #e2e8f0;padding:3px 0}
 @media(max-width:900px){.device-flex{flex-direction:column}.devlog{width:100%;max-width:none}}
-nav button.nav-clear{margin-left:auto;border:1px solid #e0b4ae;background:#fbe9e7;color:#b9241f;font-weight:600}
+nav button.nav-refresh{margin-left:auto;border:1px solid #b6cee0;background:#eef6fc;color:#0b5c93;font-weight:600}
+nav button.nav-clear{border:1px solid #e0b4ae;background:#fbe9e7;color:#b9241f;font-weight:600}
 .top-tools{display:flex;gap:6px;align-items:center}
 .top-tools select{background:#2a567e;color:#fff;border:1px solid #5b7fa3;height:30px;border-radius:6px}
 .top-tools select option{color:#111;background:#fff}
@@ -99,7 +100,7 @@ html.dark .toast{background:#e2ebf4;color:#111820}
   <h1>IOTRouter ET2200 for HA</h1><span class="ver" id="ver"></span>
   <div class="badges">
     <span class="badge" id="b-et">ET2200 …</span>
-    <span class="badge" id="b-mqtt">MQTT …</span>
+    <span class="badge" id="b-mqtt">HA …</span>
   </div>
   <div class="top-tools">
     <button class="tool-btn" id="theme-btn" onclick="toggleTheme()" title="主題 / Theme">🌙</button>
@@ -122,6 +123,7 @@ html.dark .toast{background:#e2ebf4;color:#111820}
   <button data-tab="debug">調適</button>
   <button data-tab="test">測試 / 即時資料</button>
   <button data-tab="settings">設定</button>
+  <button id="refresh-all-btn" class="nav-refresh" onclick="refreshAllData()" title="重新讀取 ET2200 與連線狀態">重新整理</button>
   <button id="clear-all-btn" class="nav-clear" onclick="clearAllData()" title="清除已接收幀、解碼次數與各頁寄存器資料">清除</button>
 </nav>
 <main>
@@ -208,6 +210,7 @@ html.dark .toast{background:#e2ebf4;color:#111820}
   <!-- ================= SETTINGS ================= -->
   <section id="tab-settings" class="tab">
     <div class="card"><h2>Discovery 設定</h2>
+      <div class="help">Discovery prefix 與 Node prefix 會和 add-on 的 Configuration（YAML options）同步：啟動時由 YAML 帶入，網頁儲存時會寫回 add-on options。</div>
       <div class="formgrid">
         <label class="f">Discovery prefix<input id="set-dp" value="homeassistant"></label>
         <label class="f">Node prefix（實體狀態 topic 前綴）<input id="set-np" value="et2200_for_ha"></label>
@@ -326,16 +329,16 @@ html.dark .toast{background:#e2ebf4;color:#111820}
       <button class="ghost" onclick="closeEditor()">關閉</button></div>
     <div class="sec">裝置資訊</div>
     <div class="formgrid">
-      <label class="f">ID（小寫英文 / 數字 / 底線）<input id="ed-id" placeholder="sht30_02"></label>
-      <label class="f">名稱<input id="ed-name" placeholder="ET2200 SHT30 #02"></label>
-      <label class="f">從站位址 (1–247)<input id="ed-slave" type="number" value="2"></label>
-      <label class="f">起始暫存器（留空＝自動學習）<input id="ed-start" type="number" value="0"></label>
-      <label class="f">製造商<input id="ed-mfr" value="中盛科技"></label>
-      <label class="f">型號<input id="ed-model" value="ZS-SHT30-1T-1H"></label>
+      <label class="f">ID（小寫英文 / 數字 / 底線）<input id="ed-id"></label>
+      <label class="f">名稱<input id="ed-name"></label>
+      <label class="f">從站位址 (1–247)<input id="ed-slave" type="number"></label>
+      <label class="f">起始暫存器（留空＝自動學習）<input id="ed-start" type="number"></label>
+      <label class="f">製造商<input id="ed-mfr"></label>
+      <label class="f">型號<input id="ed-model"></label>
       <label class="f">啟用<select id="ed-enabled"><option value="true">是</option><option value="false">否</option></select></label>
       <label class="f">本機輪詢（add-on 主動讀取）<select id="ed-poll"><option value="true">是</option><option value="false">否</option></select></label>
-      <label class="f">輪詢週期（秒）<input id="ed-poll-interval" type="number" min="1" max="3600" step="1" value="3"></label>
-      <label class="f">要輪詢的寄存器 key（逗號分隔；空白＝全部啟用）<input id="ed-poll-regs" placeholder="temperature,humidity"></label>
+      <label class="f">輪詢週期（秒）<input id="ed-poll-interval" type="number" min="1" max="3600" step="1"></label>
+      <label class="f">要輪詢的寄存器（手動輸入 key 或位址，逗號分隔；空白＝全部啟用）<input id="ed-poll-regs"></label>
     </div>
     <div class="sec">寄存器表（每條寄存器 → 一個 HA 感測器實體）</div>
     <div style="overflow:auto">
@@ -495,11 +498,9 @@ async function loadDevices() {
 function renderStatus() {
   const s = STATUS; if (!s) return;
   $("ver").textContent = "v" + s.version;
-  const mq = s.mqtt || {};
-  const rx = s.receivers || {}, ex = s.extra_mqtt || {}, poll = s.local_poll || {};
-  const anyMqtt = mq.connected || ex.connected;
-  $("b-mqtt").textContent = "MQTT " + (anyMqtt ? "已連線" : "未連線");
-  $("b-mqtt").className = "badge " + (anyMqtt ? "ok" : "bad");
+  const rx = s.receivers || {}, hl = s.ha_link || {}, poll = s.local_poll || {};
+  $("b-mqtt").textContent = "HA " + (hl.connected ? "已連線" : "未連線");
+  $("b-mqtt").className = "badge " + (hl.connected ? "ok" : "bad");
   const et = s.et2200 || {};
   $("b-et").textContent = "ET2200 " + (et.ok ? "連線正常" : "無法連線");
   $("b-et").className = "badge " + (et.ok ? "ok" : "bad");
@@ -526,19 +527,15 @@ function renderStatus() {
   const tcpTxt = tcpS.running ? '<span class="pill ok">監聽 :' + esc(tcpS.port) + '</span>' + (tcpS.connections ? ' 連線 ' + esc(tcpS.connections) : '')
     : (tcpS.enabled ? '<span class="pill bad">' + esc(tcpS.last_error || "未啟動") + '</span>' : '停用');
   const udpTxt = udpS.running ? '<span class="pill ok">監聽 :' + esc(udpS.port) + '</span>' : (udpS.enabled ? '<span class="pill bad">' + esc(udpS.last_error || "未啟動") + '</span>' : '停用');
-  const exTxt = mq.connected ? ('<span class="pill ok">已連線</span> ' + esc(mq.host || "") + ":" + esc(mq.port || "")) : ('<span class="pill bad">未連線</span> ' + esc(mq.last_error || ""));
   $("mqtt-info").innerHTML = [
-    ["MQTT 連線", exTxt],
-    ["Broker", esc(mq.host || "") + ":" + esc(mq.port || "")],
-    ["Socket MQTT（自動）", ((s.socket_mqtt || []).length ? (s.socket_mqtt || []).map(x => (x.connected ? '<span class="pill ok">已連線</span> ' : '<span class="pill bad">未連線</span> ') + esc(x.host || "") + ":" + esc(x.port || "")).join(" ・ ") : "—")],
+    ["HA 事件訂閱", hl.connected ? '<span class="pill ok">已連線</span>' : ('<span class="pill bad">未連線</span> ' + esc(hl.last_error || ""))],
+    ["訂閱 topics", '<span class="mono">' + esc((hl.topics || []).join(", ")) + "</span>"],
     ["ET2200 資料出口（Socket）", ((et.sockets || []).filter(x => x.type > 0).length ? ('<span class="pill ok">' + (et.sockets || []).filter(x => x.type > 0).length + ' 條啟用</span>') : '<span class="pill bad">全部停用 — ET2200 無法送出 RS485 資料</span>')],
-    ["訂閱 topics", '<span class="mono">' + esc((mq.topics || []).join(", ")) + "</span>"],
     ["本機輪詢", poll.enabled ? ('<span class="pill ok">啟用</span> ' + esc(poll.count) + ' 台（各裝置設定）・ 已送出 ' + esc(((poll.stats || {}).sent) || 0) + ' 次') : '未啟用'],
     ["TCP 接收", tcpTxt],
     ["UDP 接收", udpTxt],
     ["Discovery prefix", esc((s.settings || {}).discovery_prefix || "")],
     ["Node prefix", esc((s.settings || {}).node_prefix || "")],
-    ["MQTT 錯誤", esc(mq.last_error || "—")],
   ].map(r => `<div>${r[0]}</div><div>${r[1]}</div>`).join("");
   if (!window._settingsDirty) {
     const st = s.settings || {};
@@ -619,12 +616,12 @@ function openEditor(id) {
   const d = id ? DEVICES.find(x => x.id === id) : null;
   $("ed-title").textContent = d ? ("編輯裝置：" + d.name) : "新增 RS485 裝置";
   $("ed-id").value = d ? d.id : ""; $("ed-id").disabled = !!d;
-  $("ed-name").value = d ? d.name : ""; $("ed-slave").value = d ? d.slave_id : 2;
-  $("ed-start").value = d ? (d.start_address ?? 0) : 0;
+  $("ed-name").value = d ? d.name : ""; $("ed-slave").value = d ? d.slave_id : "";
+  $("ed-start").value = d ? (d.start_address ?? "") : "";
   $("ed-mfr").value = d ? (d.manufacturer || "") : ""; $("ed-model").value = d ? (d.model || "") : "";
   $("ed-enabled").value = String(d ? d.enabled !== false : true);
   $("ed-poll").value = String(d ? d.local_poll !== false : true);
-  $("ed-poll-interval").value = d ? (d.poll_interval ?? 3) : 3;
+  $("ed-poll-interval").value = d ? (d.poll_interval ?? 3) : "";
   $("ed-poll-regs").value = d ? ((d.poll_registers || []).join(",")) : "";
   (d ? (d.registers || []) : []).forEach(r => addRegRow(r));
   $("editor").classList.add("open");
@@ -711,6 +708,10 @@ function updateDebugOutput() {
   let s = "送出：" + (window._debugRequest || "（等待系統回應）") + "\n";
   s += fs.length ? fs.map(f => "[" + ts(f.ts) + "] " + (f.ok ? (f.decoded && f.decoded.length ? "解碼 " : "回應 ") : ("錯誤 " + (f.error || ""))) + f.hex + (f.topic ? "  (" + f.topic + ")" : "")).join("\n") : "尚未收到回報…";
   el.textContent = s;
+}
+async function refreshAllData() {
+  try { await api("api/refresh", {method: "POST", body: "{}"}); toast("已重新整理連線狀態"); await loadAll(); }
+  catch (e) { toast("重新整理失敗: " + e.message, true); }
 }
 async function clearAllData() {
   try { await api("api/clear", {method: "POST", body: "{}"}); window._debugSince = null; window._debugRequest = null;

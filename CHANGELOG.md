@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.2 — 2026-12-25
+- **Removed the add-on's MQTT client completely**: no paho-mqtt, no broker connections, no MQTT summary rows.
+  The add-on now uses Home Assistant's own MQTT integration through the HA WebSocket API
+  (`mqtt/subscribe`) and the `mqtt.publish` service.
+- Discovery prefix / Node prefix are synced with add-on YAML options (loaded from YAML at start,
+  written back to add-on options when saved on the web).
+- Added a **Refresh** button next to Clear that reloads the ET2200 snapshot and connection state.
+- New-device editor: removed placeholder suggestions and preset values.
+- Device polling register field now accepts manually entered register keys **or addresses**.
+- Version 1.0.2 (V1.02).
+
 ## 1.0.1 — 2026-12-25
 - Removed the local-MQTT settings page and its enable/disable switch. The add-on now connects to
   the MQTT broker automatically again (saved connection settings → Supervisor MQTT service →

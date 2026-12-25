@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.0.1（V1.01）（繁體中文）
+# IOTRouter ET2200 for Home Assistant — V1.0.2（V1.02）（繁體中文）
 
 [English](README.en.md) ｜ [語言索引](README.md)
 
@@ -31,12 +31,12 @@
 
 ### 接收路徑
 
-1. **MQTT（自動連線，無需設定）**
-   - add-on 啟動後會自動連線到 HA 的 MQTT broker（依序使用既有的連線設定、Supervisor MQTT 服務、add-on 選項）。
-   - **不需要在網頁上設定 MQTT**，連線由 add-on 自動處理。
-   - 訂閱 ET2200 的 pub 主題（預設 `ET2200/+/+/pub/#`，可在「設定 → Discovery 設定」修改），
-     並發佈 Home Assistant Discovery 與感測器狀態值。
-   - 若 ET2200 有已啟用的 MQTT Socket，add-on 也會**自動用該 Socket 的 broker 位址與帳密**再多連一條 client（帳密只讀取 ET2200 Socket 設定，不寫入 repo／不顯示）；所以只要把 Socket 打開，add-on 就會收到並解碼資料。
+1. **透過 HA 的 MQTT 整合（add-on 不內建 MQTT 客戶端）**
+   - add-on **不包含任何 MQTT 客戶端**、也不直接連線任何 MQTT broker。
+   - 透過 Home Assistant 的 WebSocket API 訂閱 ET2200 的 pub 主題（預設 `ET2200/+/+/pub/#`，
+     可在「設定 → Discovery 設定」修改），並用 HA 的 `mqtt.publish` 服務發佈 Discovery 與狀態值。
+     MQTT broker 的連線由 HA 的 MQTT 整合負責（HA 必須已設定 MQTT 整合）。
+   - 因此 ET2200 的 MQTT Socket 要指向 **HA MQTT 整合所用的同一個 broker**。
 2. **內建 TCP / UDP 接收**（選用）
    - 可於「設定」分頁開關；預設 TCP `19000/tcp`、UDP `19001/udp`。
    - 支援分段／黏包 TCP、CRC 重同步、ASCII HEX 封包後備。
@@ -44,8 +44,8 @@
    - 在 **RS485 裝置 → 編輯 / 寄存器** 內設定：
      - **本機輪詢**：是／否
      - **輪詢週期（秒）**：1–3600
-     - **要輪詢的寄存器 key**：以逗號分隔（空白＝全部啟用寄存器）
-   - add-on 自己產生 Modbus RTU 讀取指令，經 MQTT 發佈到 ET2200 的 **sub** 主題；
+     - **要輪詢的寄存器**：手動輸入 key 或位址（例如 `temperature` 或 `0,1`），逗號分隔；空白＝全部啟用寄存器
+   - add-on 自己產生 Modbus RTU 讀取指令，經 HA 的 `mqtt.publish` 發佈到 ET2200 的 **sub** 主題；
      ET2200 送到 RS485 後，回覆由 **pub** 主題回來即解碼。
    - **不需要 ET2200 的串口心跳設定**。
 
@@ -100,8 +100,8 @@
 | `discovery_prefix` | Home Assistant MQTT Discovery 前綴，預設 `homeassistant` |
 | `node_prefix` | 狀態 topic 前綴，預設 `et2200_for_ha` |
 
-TCP／UDP 接收與每台裝置的輪詢設定在 add-on 網頁內配置；MQTT 連線為自動，不需在網頁設定。
-儲存庫不包含站點特定的帳密。
+TCP／UDP 接收與每台裝置的輪詢設定在 add-on 網頁內配置；add-on 沒有 MQTT 客戶端，
+而是使用 HA 本身的 MQTT 整合。儲存庫不包含站點特定的帳密。
 
 ### 網路埠
 
@@ -136,6 +136,11 @@ python -m unittest discover -s tests
 ```
 
 相依套件見 `et2200_for_ha/app/requirements.txt`。
+
+## 介面操作
+
+- 分頁列最右邊：**【重新整理】** 重新讀取 ET2200 與所有連線狀態；**【清除】** 清除接收幀、解碼次數與寄存器歷史資料。
+- 「設定 → Discovery 設定」的 Discovery prefix / Node prefix 與 add-on 的 Configuration（YAML options）雙向同步：啟動時由 YAML 帶入，網頁儲存時寫回 add-on options。
 
 ## 授權與圖標
 
