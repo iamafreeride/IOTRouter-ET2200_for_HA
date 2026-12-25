@@ -100,7 +100,7 @@ html.dark .toast{background:#e2ebf4;color:#111820}
   <h1>IOTRouter ET2200 for HA</h1><span class="ver" id="ver"></span>
   <div class="badges">
     <span class="badge" id="b-et">ET2200 …</span>
-    <span class="badge" id="b-mqtt">HA …</span>
+    <span class="badge" id="b-mqtt">MQTT …</span>
   </div>
   <div class="top-tools">
     <button class="tool-btn" id="theme-btn" onclick="toggleTheme()" title="主題 / Theme">🌙</button>
@@ -498,9 +498,9 @@ async function loadDevices() {
 function renderStatus() {
   const s = STATUS; if (!s) return;
   $("ver").textContent = "v" + s.version;
-  const rx = s.receivers || {}, hl = s.ha_link || {}, poll = s.local_poll || {};
-  $("b-mqtt").textContent = "HA " + (hl.connected ? "已連線" : "未連線");
-  $("b-mqtt").className = "badge " + (hl.connected ? "ok" : "bad");
+  const rx = s.receivers || {}, mq = s.mqtt || {}, poll = s.local_poll || {};
+  $("b-mqtt").textContent = "MQTT " + (mq.connected ? "已連線" : "未連線");
+  $("b-mqtt").className = "badge " + (mq.connected ? "ok" : "bad");
   const et = s.et2200 || {};
   $("b-et").textContent = "ET2200 " + (et.ok ? "連線正常" : "無法連線");
   $("b-et").className = "badge " + (et.ok ? "ok" : "bad");
@@ -527,15 +527,18 @@ function renderStatus() {
   const tcpTxt = tcpS.running ? '<span class="pill ok">監聽 :' + esc(tcpS.port) + '</span>' + (tcpS.connections ? ' 連線 ' + esc(tcpS.connections) : '')
     : (tcpS.enabled ? '<span class="pill bad">' + esc(tcpS.last_error || "未啟動") + '</span>' : '停用');
   const udpTxt = udpS.running ? '<span class="pill ok">監聽 :' + esc(udpS.port) + '</span>' : (udpS.enabled ? '<span class="pill bad">' + esc(udpS.last_error || "未啟動") + '</span>' : '停用');
+  const exTxt = mq.connected ? ('<span class="pill ok">已連線</span> ' + esc(mq.host || "") + ":" + esc(mq.port || "")) : ('<span class="pill bad">未連線</span> ' + esc(mq.last_error || ""));
   $("mqtt-info").innerHTML = [
-    ["HA 事件訂閱", hl.connected ? '<span class="pill ok">已連線</span>' : ('<span class="pill bad">未連線</span> ' + esc(hl.last_error || ""))],
-    ["訂閱 topics", '<span class="mono">' + esc((hl.topics || []).join(", ")) + "</span>"],
+    ["MQTT（v0.4.0 自動連線）", exTxt],
+    ["Broker", esc(mq.host || "") + ":" + esc(mq.port || "")],
     ["ET2200 資料出口（Socket）", ((et.sockets || []).filter(x => x.type > 0).length ? ('<span class="pill ok">' + (et.sockets || []).filter(x => x.type > 0).length + ' 條啟用</span>') : '<span class="pill bad">全部停用 — ET2200 無法送出 RS485 資料</span>')],
+    ["訂閱 topics", '<span class="mono">' + esc((mq.topics || []).join(", ")) + "</span>"],
     ["本機輪詢", poll.enabled ? ('<span class="pill ok">啟用</span> ' + esc(poll.count) + ' 台（各裝置設定）・ 已送出 ' + esc(((poll.stats || {}).sent) || 0) + ' 次') : '未啟用'],
     ["TCP 接收", tcpTxt],
     ["UDP 接收", udpTxt],
     ["Discovery prefix", esc((s.settings || {}).discovery_prefix || "")],
     ["Node prefix", esc((s.settings || {}).node_prefix || "")],
+    ["MQTT 錯誤", esc(mq.last_error || "—")],
   ].map(r => `<div>${r[0]}</div><div>${r[1]}</div>`).join("");
   if (!window._settingsDirty) {
     const st = s.settings || {};

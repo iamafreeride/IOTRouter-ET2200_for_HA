@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.0.2 (V1.02) (English)
+# IOTRouter ET2200 for Home Assistant — V1.0.3 (V1.03) (English)
 
 [繁體中文](README.zh-TW.md) ｜ [Language index](README.md)
 
@@ -34,13 +34,13 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
 
 ### Receive paths
 
-1. **Through Home Assistant's MQTT integration (no MQTT client in the add-on)**
-   - The add-on **contains no MQTT client** and does not connect to any MQTT broker directly.
-   - It subscribes to the ET2200 pub topics (default `ET2200/+/+/pub/#`, editable in
-     **Settings → Discovery settings**) via the Home Assistant WebSocket API, and publishes
-     Discovery / state through the HA `mqtt.publish` service. HA's MQTT integration owns the
-     broker connection (the MQTT integration must be configured in HA).
-   - Therefore the ET2200 MQTT socket must point to the **same broker that HA's MQTT integration uses**.
+1. **Automatic MQTT connection (v0.4.0 entity publishing method)**
+   - At start-up the add-on asks the Supervisor for the HA Mosquitto broker (the `services/mqtt`
+     API; add-on MQTT options are only a fallback), subscribes to the ET2200 pub topics
+     (default `ET2200/+/+/pub/#`, editable in **Settings → Discovery settings**) and publishes
+     Home Assistant Discovery + sensor state values.
+   - **No local MQTT host/credentials need to be configured in the web UI.**
+   - The ET2200 MQTT socket must point to the **HA Mosquitto broker**.
 2. **Built-in TCP / UDP receiver** (optional)
    - Toggle on the Settings tab; defaults: TCP `19000/tcp`, UDP `19001/udp`.
    - Handles fragmented / coalesced TCP, CRC resync and ASCII-HEX datagrams as fallback.
@@ -107,8 +107,8 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
 | `discovery_prefix` | Home Assistant MQTT Discovery prefix, default `homeassistant` |
 | `node_prefix` | State topic prefix, default `et2200_for_ha` |
 
-TCP/UDP receivers and per-device polling are configured in the add-on web UI; the add-on has no
-MQTT client and uses HA's own MQTT integration. No site-specific credentials are stored in the repository.
+TCP/UDP receivers and per-device polling are configured in the add-on web UI; the MQTT broker is
+supplied automatically by the Supervisor and needs no web configuration. No site-specific credentials are stored in the repository.
 
 ### Network ports
 

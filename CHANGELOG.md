@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3 — 2026-12-25
+- **Reverted entity publishing to the v0.4.0 method**: restored the paho MQTT bridge and the
+  automatic Supervisor MQTT discovery (`services/mqtt`, then add-on options fallback) that
+  publishes Home Assistant Discovery/state and receives ET2200 frames.
+- Removed the v1.0.2 HA WebSocket MQTT bridge.
+- No local MQTT settings UI: the broker is automatic, as in v0.4.0.
+
 ## 1.0.2 — 2026-12-25
 - **Removed the add-on's MQTT client completely**: no paho-mqtt, no broker connections, no MQTT summary rows.
   The add-on now uses Home Assistant's own MQTT integration through the HA WebSocket API

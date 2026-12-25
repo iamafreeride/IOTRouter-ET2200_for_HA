@@ -24,7 +24,7 @@ from typing import Any
 from aiohttp import web
 
 from et2200 import ET2200Client, ET2200Error, SECRET_MASK, mask_secrets, restore_secrets
-from ha_mqtt import HAMqttBridge
+from mqtt_bridge import MQTTBridge
 from receivers import Receivers
 from rtu import (
     TYPE_WORDS,
@@ -40,7 +40,7 @@ from rtu import (
     crc_ok,
 )
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 LOG = logging.getLogger("et2200_for_ha")
 
 SUPPORTED_FUNCTIONS = (1, 2, 3, 4)
@@ -199,8 +199,8 @@ class Addon:
             self.published = {}
         self.started = time.time()
         self.loop: asyncio.AbstractEventLoop | None = None
-        self.mqtt: HAMqttBridge | None = None
-        self.extra_mqtt: HAMqttBridge | None = None
+        self.mqtt: MQTTBridge | None = None
+        self.extra_mqtt: MQTTBridge | None = None
         self.extra_mqtt_status: dict[str, Any] = {"connected": False, "last_error": None}
         self.receivers = Receivers(self)
         self.poll_stats: dict[str, Any] = {"last_ts": 0.0, "sent": 0, "requests": 0, "topics": []}
@@ -303,19 +303,67 @@ class Addon:
         self._poll_task = asyncio.create_task(self._local_poll_loop())
 
     async def apply_services(self) -> None:
-        """(Re)start the HA-mediated MQTT link + TCP/UDP listeners."""
+        """(Re)start the automatic MQTT bridge (v0.4.0 style) + TCP/UDP listeners.
+
+        The broker is discovered automatically: Supervisor `services/mqtt` first
+        (the HA Mosquitto broker), then the legacy add-on options fallback.
+        No local MQTT settings UI is involved.
+        """
         s = self.settings()
         if self.extra_mqtt is not None:
             self.extra_mqtt.stop()
             self.extra_mqtt = None
         self.extra_mqtt_status = {"connected": False, "last_error": None}
-        bridge = HAMqttBridge(self._on_mqtt_frame, self._on_extra_mqtt_status)
+        host, port, username, password = await self.resolve_mqtt()
+        self.mqtt_status.update({"connected": False, "host": host, "port": port,
+                                 "username": username, "topics": self.mqtt_topics(),
+                                 "last_error": None})
+        bridge = MQTTBridge(self._on_mqtt_frame, self._on_extra_mqtt_status)
         self.extra_mqtt = bridge
-        bridge.start()
+        bridge.start(host, port, username, password, self.mqtt_topics())
         await self.receivers.apply(bool(s.get("tcp_listen_enabled", True)),
                                     int(s.get("tcp_listen_port") or 19000),
                                     bool(s.get("udp_listen_enabled", True)),
                                     int(s.get("udp_listen_port") or 19001))
+
+    async def resolve_mqtt(self) -> tuple[str, int, str, str]:
+        """v0.4.0 automatic MQTT broker discovery (Supervisor service first)."""
+        self.discovery_debug: dict[str, Any] = {}
+        token = os.environ.get("SUPERVISOR_TOKEN") or ""
+        self.discovery_debug = {"source": "supervisor", "token_present": bool(token)}
+        if token:
+            try:
+                import aiohttp
+                timeout = aiohttp.ClientTimeout(total=8)
+                async with aiohttp.ClientSession(timeout=timeout) as sess:
+                    async with sess.get("http://supervisor/services/mqtt",
+                                        headers={"Authorization": "Bearer " + token}) as resp:
+                        self.discovery_debug["status"] = resp.status
+                        try:
+                            js = await resp.json(content_type=None)
+                        except Exception:  # noqa: BLE001
+                            js = {"raw": (await resp.text())[:200]}
+                if isinstance(js, dict) and js.get("host"):
+                    data = js
+                elif isinstance(js, dict):
+                    data = js.get("data") or {}
+                else:
+                    data = {}
+                if data.get("host"):
+                    self.discovery_debug["host"] = data["host"]
+                    self.discovery_debug["port"] = data.get("port")
+                    return (data["host"], int(data.get("port", 1883)),
+                            data.get("username") or "", data.get("password") or "")
+            except Exception as err:  # noqa: BLE001
+                self.discovery_debug["error"] = str(err)
+                LOG.warning("supervisor mqtt service discovery failed: %s", err)
+        host = (self.options.get("mqtt_host") or "").strip()
+        if host:
+            self.discovery_debug["fallback"] = "options"
+            return (host, int(self.options.get("mqtt_port") or 1883),
+                    self.options.get("mqtt_username") or "", self.options.get("mqtt_password") or "")
+        LOG.warning("supervisor mqtt discovery gave no broker; debug=%s", self.discovery_debug)
+        return "localhost", 1883, "", ""
 
     async def sync_prefix_options(self) -> None:
         """Mirror Discovery/Node prefix web values back to add-on YAML options."""
@@ -528,7 +576,7 @@ class Addon:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _bridges(self) -> list[HAMqttBridge]:
+    def _bridges(self) -> list[MQTTBridge]:
         """The single HA-mediated MQTT link (no add-on MQTT client)."""
         return [self.extra_mqtt] if self.extra_mqtt is not None else []
 
@@ -692,10 +740,14 @@ class Addon:
         return {
             "version": VERSION,
             "uptime": int(time.time() - self.started),
-            "ha_link": {"connected": bool(self.extra_mqtt.connected) if self.extra_mqtt is not None else False,
-                        "last_error": (self.extra_mqtt.last_error if self.extra_mqtt is not None
-                                       else self.extra_mqtt_status.get("last_error")),
-                        "topics": self.mqtt_topics()},
+            "mqtt": {"connected": bool(self.extra_mqtt.connected) if self.extra_mqtt is not None else False,
+                     "host": str(self.mqtt_status.get("host") or ""),
+                     "port": int(self.mqtt_status.get("port") or 1883),
+                     "username": str(self.mqtt_status.get("username") or ""),
+                     "topics": self.mqtt_topics() if self.extra_mqtt is not None else [],
+                     "last_error": (self.extra_mqtt.last_error if self.extra_mqtt is not None
+                                    else self.extra_mqtt_status.get("last_error"))},
+            "mqtt_discovery": getattr(self, "discovery_debug", {}),
             "local_poll": {"enabled": bool([d for d in devices if d.get("enabled", True) and d.get("local_poll") is not False]),
                            "count": len([d for d in devices if d.get("enabled", True) and d.get("local_poll") is not False]),
                            "devices": {str(d.get("id")): {"enabled": d.get("local_poll") is not False,

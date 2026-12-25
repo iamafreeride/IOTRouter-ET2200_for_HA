@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.02
+# IOTRouter ET2200 for Home Assistant — V1.03
 
 **Languages / 語言**
 
@@ -16,7 +16,7 @@ a data-clearing button and a dark/light theme with language selection.
 
 - ET2200 閘道設定：網路介面、WiFi、串口、心跳、IO、Socket、IO 邏輯、系統。
 - RS485 裝置與寄存器對應；透過 MQTT Discovery 自動產生 HA 實體。
-- add-on 不內建 MQTT 客戶端；透過 HA 的 MQTT 整合（WebSocket 事件訂閱 + `mqtt.publish` 服務）接收並發佈 Discovery／狀態。
+- 發送實體資料回退為 **v0.4.0 的方式**：add-on 自動向 Supervisor 取得 HA Mosquitto broker，訂閱 ET2200 並發佈 Discovery／狀態（不需在網頁設定本機 MQTT）。
 - 每台裝置可選擇本機輪詢、輪詢秒數與要輪詢的寄存器；不需 ET2200 串口心跳。
 - 另有選用的 TCP (19000) / UDP (19001) 接收。
 - 最近寄存器資料自動捲動視窗（最新在下）、調適頁 HEX 指令送出與回報視窗。
@@ -28,7 +28,7 @@ a data-clearing button and a dark/light theme with language selection.
 - Full ET2200 web configuration port: network, Wi-Fi, UART, heartbeat, IO, sockets,
   IO logic and system tools.
 - RS485 device and register mapping that publishes Home Assistant entities through MQTT Discovery.
-- The add-on has no MQTT client of its own; it uses HA's MQTT integration (WebSocket events + `mqtt.publish` service) to receive and publish Discovery/state.
+- Entity publishing is reverted to the **v0.4.0 method**: the add-on automatically obtains the HA Mosquitto broker from the Supervisor and publishes Discovery/state (no local MQTT settings needed).
 - Per-device local polling: enable, interval in seconds and the registers to poll.
   No ET2200 serial heartbeat needed.
 - Optional built-in TCP (19000) / UDP (19001) RTU receivers.

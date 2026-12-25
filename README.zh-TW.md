@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.0.2（V1.02）（繁體中文）
+# IOTRouter ET2200 for Home Assistant — V1.0.3（V1.03）（繁體中文）
 
 [English](README.en.md) ｜ [語言索引](README.md)
 
@@ -31,12 +31,12 @@
 
 ### 接收路徑
 
-1. **透過 HA 的 MQTT 整合（add-on 不內建 MQTT 客戶端）**
-   - add-on **不包含任何 MQTT 客戶端**、也不直接連線任何 MQTT broker。
-   - 透過 Home Assistant 的 WebSocket API 訂閱 ET2200 的 pub 主題（預設 `ET2200/+/+/pub/#`，
-     可在「設定 → Discovery 設定」修改），並用 HA 的 `mqtt.publish` 服務發佈 Discovery 與狀態值。
-     MQTT broker 的連線由 HA 的 MQTT 整合負責（HA 必須已設定 MQTT 整合）。
-   - 因此 ET2200 的 MQTT Socket 要指向 **HA MQTT 整合所用的同一個 broker**。
+1. **自動 MQTT 連線（v0.4.0 發送實體資料的方式）**
+   - add-on 啟動時自動向 Supervisor 查詢 HA Mosquitto broker 的連線資訊（`services/mqtt`；
+     失敗才退回 add-on 的 MQTT 選項），訂閱 ET2200 的 pub 主題（預設 `ET2200/+/+/pub/#`，
+     可在「設定 → Discovery 設定」修改），並發佈 Home Assistant Discovery 與感測器狀態值。
+   - **不需要在網頁設定本機 MQTT 主機／帳密**。
+   - ET2200 的 MQTT Socket 要指向 **HA 的 Mosquitto broker**。
 2. **內建 TCP / UDP 接收**（選用）
    - 可於「設定」分頁開關；預設 TCP `19000/tcp`、UDP `19001/udp`。
    - 支援分段／黏包 TCP、CRC 重同步、ASCII HEX 封包後備。
@@ -100,8 +100,8 @@
 | `discovery_prefix` | Home Assistant MQTT Discovery 前綴，預設 `homeassistant` |
 | `node_prefix` | 狀態 topic 前綴，預設 `et2200_for_ha` |
 
-TCP／UDP 接收與每台裝置的輪詢設定在 add-on 網頁內配置；add-on 沒有 MQTT 客戶端，
-而是使用 HA 本身的 MQTT 整合。儲存庫不包含站點特定的帳密。
+TCP／UDP 接收與每台裝置的輪詢設定在 add-on 網頁內配置；MQTT 主機由 Supervisor 自動提供，
+不需在網頁設定。儲存庫不包含站點特定的帳密。
 
 ### 網路埠
 
