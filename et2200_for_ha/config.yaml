@@ -1,0 +1,54 @@
+name: IOTRouter ET2200 for HA
+version: "1.0.0"
+slug: et2200_for_ha
+description: >-
+  IOTRouter ET2200 閘道管理與 RS485 擴充。自訂 Modbus 寄存器對應，透過 MQTT
+  Discovery 自動產生 Home Assistant 感測器實體。
+url: https://github.com/iamafreeride/IOTRouter-ET2200_for_HA
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+ingress_entry: /
+panel_icon: mdi:chip
+panel_title: ET2200
+ports:
+  8099/tcp: 18099
+  19000/tcp: 19000
+  19001/udp: 19001
+ports_description:
+  8099/tcp: ET2200 add-on Web UI (direct port, optional)
+  19000/tcp: Built-in TCP RTU receiver (ET2200 TCP socket target)
+  19001/udp: Built-in UDP RTU receiver (ET2200 UDP socket target)
+hassio_api: true
+hassio_role: default
+services:
+  - mqtt:want
+homeassistant_api: true
+homeassistant: "2024.1.0"
+options:
+  # Site-specific values are intentionally NOT stored in the repository.
+  # Fill these in on the add-on Configuration page after installation.
+  et2200_host: ""
+  et2200_username: ""
+  et2200_password: ""
+  mqtt_host: ""
+  mqtt_port: 1883
+  mqtt_username: ""
+  mqtt_password: ""
+  discovery_prefix: homeassistant
+  node_prefix: et2200_for_ha
+schema:
+  et2200_host: str
+  et2200_username: str
+  et2200_password: password
+  mqtt_host: str?
+  mqtt_port: port
+  mqtt_username: str?
+  mqtt_password: password?
+  discovery_prefix: str
+  node_prefix: str

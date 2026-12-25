@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IOTRouter ET2200 for HA</title>
+<style>
+:root{--bg:#f2f5f8;--card:#fff;--line:#dde3ea;--text:#1f2a37;--muted:#6b7683;--blue:#0b6bcb;--blue-d:#094f96;--green:#1b8a4b;--red:#c0392b;--amber:#b7791f;}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif;font-size:14px}
+header{background:#0b3a67;color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:600}header .ver{font-size:12px;opacity:.7}
+.badges{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.badge{padding:3px 10px;border-radius:12px;font-size:12px;background:#2a567e}
+.badge.ok{background:#1b8a4b}.badge.bad{background:#a33}
+nav{display:flex;gap:2px;padding:0 22px;border-bottom:1px solid var(--line);background:#fff;flex-wrap:wrap}
+.subnav{display:flex;gap:6px;margin:10px 0 14px;flex-wrap:wrap}
+.subnav button{border:1px solid var(--line);background:#fff;border-radius:16px;padding:4px 14px;cursor:pointer;font-size:13px;color:var(--muted)}
+.subnav button.active{background:var(--blue);border-color:var(--blue);color:#fff}
+.peer{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+fieldset{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px}
+legend{font-weight:600;font-size:13px;padding:0 6px}
+nav button{border:none;background:none;padding:12px 18px;cursor:pointer;font-size:14px;color:var(--muted);border-bottom:3px solid transparent}
+nav button.active{color:var(--blue);border-bottom-color:var(--blue);font-weight:600}
+main{padding:18px 22px;max-width:1320px;margin:0 auto}
+.tab{display:none}.tab.active{display:block}
+.grid{display:grid;gap:14px}.g2{grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}.g4{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.card h2{font-size:15px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;white-space:nowrap}
+.mono{font-family:Consolas,Menlo,monospace;font-size:12px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;font-size:13px}
+.kv div:nth-child(odd){color:var(--muted)}
+.stat{font-size:24px;font-weight:700;color:var(--blue)}
+.statlabel{font-size:12px;color:var(--muted)}
+button.primary{background:var(--blue);color:#fff;border:none;border-radius:6px;padding:2px 14px;height:34px;cursor:pointer}
+button.primary:hover{background:var(--blue-d)}
+button.primary:disabled{opacity:.45;cursor:default}
+button.ghost{background:#fff;border:1px solid var(--line);border-radius:6px;height:30px;padding:0 10px;cursor:pointer;color:var(--text)}
+button.ghost:hover{border-color:var(--blue);color:var(--blue)}
+button.danger{background:#fff;border:1px solid #e3b8b2;color:var(--red);border-radius:6px;height:30px;padding:0 10px;cursor:pointer}
+input,select,textarea{border:1px solid #cbd4de;border-radius:6px;padding:5px 8px;font-size:13px;font-family:inherit;background:#fff}
+input:focus,select:focus,textarea:focus{outline:2px solid #b6d4f2;border-color:var(--blue)}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.regtable input{width:100%;min-width:52px;padding:4px 5px;font-size:12px}
+.regtable td{padding:4px 3px}.regtable th{padding:4px 4px;font-size:11px}
+.regtable input.w4{width:48px;min-width:48px}.regtable select{padding:3px 2px;font-size:12px}
+.regtable .w7{width:70px;min-width:70px}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;background:#eef3f8;color:#41576e}
+.pill.ok{background:#e3f3e8;color:#1b6b3e}.pill.bad{background:#f8e3e0;color:#a33}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+.muted{color:var(--muted)} .small{font-size:12px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1f2a37;color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;max-width:80vw}
+.toast.show{opacity:.95}.toast.err{background:#a33}
+.device{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px;background:#fff}
+.device h3{margin:0 0 4px;font-size:15px}
+.values{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.value{background:#f2f7fc;border:1px solid #d7e6f5;border-radius:8px;padding:6px 12px;min-width:100px}
+.value b{display:block;font-size:18px;color:var(--blue)}
+.hidden{display:none}
+.editor{position:fixed;inset:0;background:rgba(15,30,50,.45);display:none;align-items:flex-start;justify-content:center;overflow:auto;z-index:50;padding:30px 10px}
+.editor.open{display:flex}
+.editor .box{background:#fff;border-radius:12px;width:min(1240px,97vw);padding:18px 20px}
+.sec{font-weight:600;margin:14px 0 8px;font-size:14px}
+pre.out{background:#0f2233;color:#c6e5ff;border-radius:8px;padding:10px 12px;font-size:12px;overflow:auto;max-height:260px;font-family:Consolas,monospace}
+.help{font-size:12px;color:var(--muted);line-height:1.6}
+.device-flex{display:flex;gap:12px;align-items:flex-start}
+.device-main{flex:1;min-width:0}
+.devlog{width:300px;max-width:38vw;flex:none;border:1px solid #d0d7de;border-radius:8px;background:#f8fafc}
+.devlog-title{padding:6px 10px;border-bottom:1px solid #d0d7de;font-size:12px;font-weight:600;color:var(--muted)}
+.devlog-body{height:210px;overflow-y:auto;padding:4px 8px;font-size:12px;line-height:1.5}
+.devlog-body .logline{border-bottom:1px dashed #e2e8f0;padding:3px 0}
+@media(max-width:900px){.device-flex{flex-direction:column}.devlog{width:100%;max-width:none}}
+nav button.nav-clear{margin-left:auto;border:1px solid #e0b4ae;background:#fbe9e7;color:#b9241f;font-weight:600}
+.top-tools{display:flex;gap:6px;align-items:center}
+.top-tools select{background:#2a567e;color:#fff;border:1px solid #5b7fa3;height:30px;border-radius:6px}
+.top-tools select option{color:#111;background:#fff}
+.tool-btn{background:#2a567e;color:#fff;border:1px solid #5b7fa3;border-radius:6px;height:30px;padding:0 9px;cursor:pointer}
+html.dark{--bg:#111820;--card:#18232e;--line:#2c3d4e;--text:#e2ebf4;--muted:#9db0c3;--blue:#63b3ff;--blue-d:#3e91db;--green:#41c08a;--red:#ff7c6b;--amber:#e0aa46}
+html.dark nav,html.dark .subnav button,html.dark button.ghost,html.dark .device,html.dark .editor .box{background:var(--card)}
+html.dark input,html.dark select,html.dark textarea{background:#1f2e3d;color:var(--text);border-color:#3a4d60}
+html.dark .pill{background:#263646;color:#c4d3e2}
+html.dark .pill.ok{background:#153d2a;color:#7fe0aa}
+html.dark .pill.bad{background:#4a2520;color:#ffb4a8}
+html.dark .value{background:#1d3144;border-color:#36536b}
+html.dark .devlog{background:#13202c;border-color:var(--line)}
+html.dark .devlog-title{border-color:var(--line)}
+html.dark .devlog-body .logline{border-color:var(--line)}
+html.dark button.danger{background:var(--card);border-color:#6b3c36}
+html.dark nav button.nav-clear{background:#3a2422;border-color:#6b3c36;color:#ffb4a8}
+html.dark .toast{background:#e2ebf4;color:#111820}
+</style>
+</head>
+<body>
+<header>
+  <h1>IOTRouter ET2200 for HA</h1><span class="ver" id="ver"></span>
+  <div class="badges">
+    <span class="badge" id="b-et">ET2200 …</span>
+    <span class="badge" id="b-mqtt">MQTT …</span>
+  </div>
+  <div class="top-tools">
+    <button class="tool-btn" id="theme-btn" onclick="toggleTheme()" title="主題 / Theme">🌙</button>
+    <select id="lang-sel" onchange="setLanguage(this.value)" title="語言 / Language" aria-label="Language">
+      <option value="zh-TW">繁體中文</option>
+      <option value="zh-CN">简体中文</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+</header>
+<nav>
+  <button data-tab="dash" class="active">總覽</button>
+  <button data-tab="devices">RS485 裝置</button>
+  <button data-tab="etnet">網路介面</button>
+  <button data-tab="etuart">串口</button>
+  <button data-tab="etio">IO</button>
+  <button data-tab="etsock">網路連線</button>
+  <button data-tab="etlogic">IO 邏輯</button>
+  <button data-tab="etsys">系統</button>
+  <button data-tab="etmqtt">MQTT</button>
+  <button data-tab="debug">調適</button>
+  <button data-tab="test">測試 / 即時資料</button>
+  <button data-tab="settings">設定</button>
+  <button id="clear-all-btn" class="nav-clear" onclick="clearAllData()" title="清除已接收幀、解碼次數與各頁寄存器資料">清除</button>
+</nav>
+<main>
+  <!-- ================= DASHBOARD ================= -->
+  <section id="tab-dash" class="tab active">
+    <div class="grid g4">
+      <div class="card"><div class="stat" id="s-devices">-</div><div class="statlabel">RS485 裝置</div></div>
+      <div class="card"><div class="stat" id="s-regs">-</div><div class="statlabel">已啟用寄存器 → 實體</div></div>
+      <div class="card"><div class="stat" id="s-frames">-</div><div class="statlabel">已接收 RTU 幀</div></div>
+      <div class="card"><div class="stat" id="s-decoded">-</div><div class="statlabel">成功解碼次數</div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h2>IOTRouter ET2200 閘道</h2><div id="gw-info" class="kv"><div>狀態</div><div>載入中…</div></div></div>
+      <div class="card"><h2>MQTT / Home Assistant Discovery</h2><div id="mqtt-info" class="kv"></div>
+        <div class="help" style="margin-top:8px">實體透過 MQTT Discovery 發佈；每條啟用的寄存器產生一個感測器實體。</div></div>
+    </div>
+    <div class="card"><h2>ET2200 串口心跳（RS485 採集指令）</h2><div id="hb-box" class="small muted">載入中…</div></div>
+    <div class="card"><h2>ET2200 網路連線（Socket 出口）</h2><div id="sock-box" class="small muted">載入中…</div></div>
+    <div class="card"><div class="row"><h2 style="margin:0">最近收到的原始幀</h2><div class="spacer"></div>
+      <button class="ghost" id="frames-toggle" onclick="toggleFrames()">展開 ▾</button></div>
+      <div id="frames-box" class="small muted" style="display:none;margin-top:8px">尚無資料</div></div>
+  </section>
+
+  <!-- ================= DEVICES ================= -->
+  <section id="tab-devices" class="tab">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">RS485 裝置</h2><div class="spacer"></div>
+        <button class="primary" onclick="openEditor(null)">＋ 新增 RS485 裝置</button></div>
+      <div class="help" style="margin-top:8px">在 ET2200 後面可擴充多台 RS485 裝置。每台裝置用「從站位址」識別，寄存器表可自訂位址 / 功能碼 / 資料型別 / 縮放 / 單位 / device_class，儲存後即自動產生 HA 實體。</div>
+    </div>
+    <div id="device-list"></div>
+  </section>
+
+  <!-- ================= 調適 ================= -->
+  <section id="tab-debug" class="tab">
+    <div class="card"><h2>RS485 裝置調適（Modbus RTU 指令）</h2>
+      <div class="help">選擇裝置後，輸入框會自動帶入目前的<b>站號（HEX）加一個空格</b>；接著輸入寄存器的 HEX 資料即可。<br>
+      送出時系統會檢查 HEX、必要時自動補上或去掉重複的站號，並自動補上 CRC。<br>
+      例：選 SHT30（站號 02）→ 輸入 <span class="mono">04 00 00 00 02 71 F8</span>，或只輸入 <span class="mono">04 00 00 00 02</span>（CRC 會自動補）。<br>
+      指令走 ET2200 的 MQTT sub 主題（與本機輪詢同一條路），不需串口心跳；需要 ET2200 至少有一條已啟用的 MQTT Socket 連線。</div>
+      <div class="formgrid">
+        <label class="f">目標裝置（選取後自動帶入站號）<select id="dbg-dev" onchange="debugDeviceChanged()"><option value="">— 自訂（不帶站號）—</option></select></label>
+        <label class="f" style="grid-column:1/-1">RTU 指令 HEX（站號已帶入）<input id="dbg-hex" class="mono" placeholder="02 04 00 00 00 02 71 F8" style="width:100%"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="primary" onclick="sendDebugHex()">送出</button><span class="help" id="dbg-msg"></span></div>
+      <div class="sec">送出與回報視窗（只會顯示送出後收到的資料）</div>
+      <pre class="out" id="dbg-out">尚未送出</pre>
+    </div>
+    <div class="card"><h2>本機裝置定義：修改站號</h2>
+      <div class="help">只更新本 add-on 裡「RS485 裝置」的從站站號（若您已用上面的 Modbus 寫入把感測器站號改掉，也要同步改這裡）。</div>
+      <div class="formgrid">
+        <label class="f">裝置<select id="dbg2-dev"></select></label>
+        <label class="f">新站號 (1–247)<input id="dbg2-slave" type="number" min="1" max="247"></label>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="ghost" onclick="applyDebugSlave()">更新本機裝置站號</button><span class="help" id="dbg2-msg"></span></div>
+    </div>
+    <div class="card"><h2>ET2200 串口參數（波特率 / 資料位 / 停止位 / 校驗）</h2>
+      <div class="formgrid">
+        <label class="f">波特率<select id="dbg-baud"><option>2400</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
+        <label class="f">資料位<select id="dbg-db"><option value="3">8</option><option value="2">7</option></select></label>
+        <label class="f">停止位<select id="dbg-sb"><option value="1">1</option><option value="3">2</option></select></label>
+        <label class="f">校驗<select id="dbg-par"><option value="0">無校驗</option><option value="3">奇校驗</option><option value="2">偶校驗</option></select></label>
+        <label class="f">分幀間隔 (ms)<input id="dbg-gap" type="number" min="50" max="1000" step="10" value="50"></label>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="ghost" onclick="saveDebugUart()">儲存 ET2200 串口參數</button><span class="help">此為 ET2200 的 UART 設定，會影響它與所有 RS485 裝置的通信。</span></div>
+    </div>
+  </section>
+
+  <!-- ================= TEST ================= -->
+  <section id="tab-test" class="tab">
+    <div class="card"><h2>即時數值</h2><div id="values-box" class="small muted">尚無資料</div></div>
+    <div class="card"><h2>RTU 幀測試（HTTP ingest）</h2>
+      <div class="help">輸入 Modbus RTU 回應幀的 HEX（含 CRC）。可用來驗證寄存器解碼，不需要實體裝置。<br>
+      實際回報幀範例（SHT30 站號 02，功能碼 04，2 個寄存器）：<span class="mono">020404010C027DC83A</span> → 26.8 °C / 63.7 %RH</div>
+      <div class="row" style="margin-top:8px">
+        <input id="ingest-hex" class="mono" style="flex:1;min-width:320px" placeholder="020404010C027DC83A" value="020404010C027DC83A">
+        <button class="primary" onclick="doIngest()">解碼此幀</button>
+      </div>
+      <pre class="out" id="ingest-out">尚未測試</pre>
+    </div>
+    <div class="card"><h2>最近幀記錄</h2><div id="frames-box2" class="small muted">尚無資料</div></div>
+  </section>
+
+  <!-- ================= SETTINGS ================= -->
+  <section id="tab-settings" class="tab">
+    <div class="card"><h2>Discovery 設定</h2>
+      <div class="formgrid">
+        <label class="f">Discovery prefix<input id="set-dp" value="homeassistant"></label>
+        <label class="f">Node prefix（實體狀態 topic 前綴）<input id="set-np" value="et2200_for_ha"></label>
+      </div>
+      <div style="margin-top:10px"><button class="primary" onclick="saveSettings()">儲存設定</button></div>
+    </div>
+    <div class="card"><h2>內建 TCP / UDP 接收（選用）</h2>
+      <div class="help">ET2200 的「網路連線」出口可設為 TCP 或 UDP 並指向本 add-on 的監聽埠，add-on 會直接接收 RS485 幀並解碼；這只是額外的接收路徑，使用 MQTT 用戶端即可，不需開啟。</div>
+      <div class="formgrid">
+        <label class="f">啟用 TCP 接收<select id="set-tcp-en"><option value="true">是</option><option value="false">否</option></select></label>
+        <label class="f">TCP 端口<input id="set-tcp-port" type="number" min="1" max="65535"></label>
+        <label class="f">啟用 UDP 接收<select id="set-udp-en"><option value="true">是</option><option value="false">否</option></select></label>
+        <label class="f">UDP 端口<input id="set-udp-port" type="number" min="1" max="65535"></label>
+      </div>
+      <div class="help" id="set-rx-status" style="margin-top:8px"></div>
+    </div>
+    <div class="card"><h2>說明</h2><div class="help">
+      <p>• MQTT 用戶端連線、本機輪詢等設定已移到上方「<b>MQTT</b>」分頁。<br>
+      • 每台 RS485 裝置以從站地址比對；起始位址會依序嘗試：裝置起始位址設定 → 心跳學習值 → 最小暫存器位址 → 0，取解出最多值的組合。<br>
+      • 支援型別：uint16 / int16 / uint32 / int32 / float32 / float64 / bool；功能碼 01–04。<br>
+      • 「SHT30 負溫偏移」sign mode 會依手冊規則處理：寄存器 ≥10000 時值 = −(v−10000)×scale。<br>
+      • 刪除裝置或寄存器時，會清除對應的 MQTT Discovery 設定，HA 實體亦會移除。</p>
+    </div></div>
+  </section>
+
+  <!-- ================= MQTT 用戶端設定 ================= -->
+  <section id="tab-etmqtt" class="tab">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">MQTT 用戶端設定</h2><div class="spacer"></div><button class="ghost" onclick="reloadMqttForm()">重新讀取</button></div>
+      <div class="help">add-on 以 MQTT <b>client</b> 身分連線到您指定的 MQTT broker：訂閱 ET2200 回報的原始幀，並發佈 Home Assistant Discovery / 狀態值。不是 broker、不需要 Mosquitto add-on；Broker 主機 / 埠 / 帳密 / Client ID 都可自訂。<br><b>選「否」＝不使用 MQTT 用戶端，也不會自動搜尋 Supervisor／本地 HA 的 MQTT。</b></div>
+      <div class="formgrid">
+        <label class="f">啟用 MQTT 用戶端<select id="mq-en"><option value="true">是</option><option value="false">否（停用）</option></select></label>
+        <label class="f">Broker 主機<input id="mq-host" placeholder="例如 192.168.11.100"></label>
+        <label class="f">Broker 埠<input id="mq-port" type="number" min="1" max="65535" value="1883"></label>
+        <label class="f">用戶名<input id="mq-user" autocomplete="off"></label>
+        <label class="f">密碼（已隱藏；保持 ******** 不變）<input id="mq-pass" type="password" autocomplete="new-password" placeholder="未設定"></label>
+        <label class="f">Client ID（可空白＝自動）<input id="mq-cid" placeholder="et2200_for_ha"></label>
+        <label class="f" style="grid-column:1/-1">訂閱的 ET2200 主題（逗號分隔）<input id="mq-topics" value="ET2200/+/+/pub/#"></label>
+      </div>
+      <div class="help" style="margin-top:10px">本機輪詢（是否啟用、輪詢秒數、要輪詢哪些寄存器）現在改在「RS485 裝置」各自裝置的編輯視窗內設定。</div>
+      <div class="row" style="margin-top:12px"><button class="primary" onclick="saveMqttSettings()">儲存 MQTT 設定</button>
+        <span class="help" id="mq-status"></span></div>
+    </div>
+  </section>
+
+  <!-- ================= ET2200: 網路介面 ================= -->
+  <section id="tab-etnet" class="tab">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">網路介面（ET2200 原始設定）</h2><div class="spacer"></div><button class="ghost" onclick="fetchConfig(true)">重新讀取</button></div>
+      <div class="subnav" id="net-tabs">
+        <button data-sub="base" onclick="netSub('base')">基礎</button>
+        <button data-sub="eth" onclick="netSub('eth')">乙太網</button>
+        <button data-sub="wifi" onclick="netSub('wifi')">WiFi 熱點 / 客戶端</button>
+        <button data-sub="adv" onclick="netSub('adv')">進階（Ping）</button>
+      </div>
+      <div id="net-pane" class="muted">載入中…</div>
+    </div>
+  </section>
+
+  <!-- ================= ET2200: 串口 ================= -->
+  <section id="tab-etuart" class="tab">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">串口設定（ET2200 原始設定）</h2><div class="spacer"></div><button class="ghost" onclick="fetchConfig(true)">重新讀取</button></div>
+      <div class="subnav" id="uart-tabs">
+        <button data-sub="base" onclick="uartSub('base')">基礎</button>
+        <button data-sub="hbt" onclick="uartSub('hbt')">心跳（採集指令）</button>
+      </div>
+      <div id="uart-pane" class="muted">載入中…</div>
+    </div>
+  </section>
+
+  <!-- ================= ET2200: IO ================= -->
+  <section id="tab-etio" class="tab">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">IO 設定（ET2200 原始設定）</h2><div class="spacer"></div><button class="ghost" onclick="fetchConfig(true)">重新讀取</button></div>
+      <div class="subnav" id="io-tabs">
+        <button data-sub="di" onclick="ioSub('di')">DI</button>
+        <button data-sub="do" onclick="ioSub('do')">DO</button>
+        <button data-sub="ai" onclick="ioSub('ai')">AI</button>
+        <button data-sub="ao" onclick="ioSub('ao')">AO</button>
+      </div>
+      <div id="io-pane" class="muted">載入中…</div>
+    </div>
+  </section>
+
+  <!-- ================= ET2200: 網路連線 ================= -->
+  <section id="tab-etsock" class="tab">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">網路連線 / Socket 出口（ET2200 原始設定）</h2><div class="spacer"></div><button class="ghost" onclick="fetchConfig(true)">重新讀取</button></div>
+      <div class="subnav" id="sock-tabs">
+        <button data-sub="0" onclick="sockSub(0)">出口 0</button>
+        <button data-sub="1" onclick="sockSub(1)">出口 1</button>
+        <button data-sub="2" onclick="sockSub(2)">出口 2</button>
+        <button data-sub="3" onclick="sockSub(3)">出口 3</button>
+      </div>
+      <div id="sock-pane" class="muted">載入中…</div>
+    </div>
+  </section>
+
+  <!-- ================= ET2200: IO 邏輯 ================= -->
+  <section id="tab-etlogic" class="tab">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">IO 邏輯（8 組）</h2><div class="spacer"></div><button class="ghost" onclick="fetchConfig(true)">重新讀取</button></div>
+      <div id="logic-pane" class="muted">載入中…</div>
+    </div>
+  </section>
+
+  <!-- ================= ET2200: 系統 ================= -->
+  <section id="tab-etsys" class="tab">
+    <div class="card"><h2>系統資訊</h2><div id="sys-info" class="kv"></div></div>
+    <div class="card"><h2>固件更新</h2>
+      <div class="help">上傳 ET2200 官方韌體檔（只接受 <span class="mono">.bin</span>，最大 4 MB）。上傳成功後需重啟系統才會套用。</div>
+      <div class="row" style="margin-top:8px"><input type="file" id="sys-fw-file" accept=".bin"><button class="primary" onclick="uploadFirmware()">上傳並更新</button></div>
+      <pre class="out" id="sys-fw-out">尚未上傳</pre>
+    </div>
+    <div class="card"><h2>設備密碼</h2>
+      <div class="help">修改 ET2200 Web 登入密碼（6~32 字元）。變更後請同步修改本 add-on 的「配置」選項 <span class="mono">et2200_password</span>，否則之後無法讀取閘道資訊。</div>
+      <div class="row" style="margin-top:8px"><input type="password" id="sys-newpass" placeholder="新密碼（6~32 字元）" style="width:260px"><input type="password" id="sys-newpass2" placeholder="再輸入一次" style="width:260px"><button class="primary" onclick="changePasswd()">變更密碼</button></div>
+    </div>
+    <div class="card"><h2>系統命令</h2>
+      <div class="row">
+        <button class="ghost" onclick="etCmd(1)">重啟 ET2200</button>
+        <button class="ghost" onclick="restartAddon()">重啟 add-on</button>
+        <button class="danger" onclick="etCmd(2)">恢復出廠設定</button>
+        <span class="help">恢復出廠會清除 ET2200 全部設定（含網路設定），請謹慎操作。</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ================= DEVICE EDITOR ================= -->
+<div class="editor" id="editor">
+  <div class="box">
+    <div class="row"><h2 style="margin:0" id="ed-title">新增 RS485 裝置</h2><div class="spacer"></div>
+      <button class="ghost" onclick="closeEditor()">關閉</button></div>
+    <div class="sec">裝置資訊</div>
+    <div class="formgrid">
+      <label class="f">ID（小寫英文 / 數字 / 底線）<input id="ed-id" placeholder="sht30_02"></label>
+      <label class="f">名稱<input id="ed-name" placeholder="ET2200 SHT30 #02"></label>
+      <label class="f">從站位址 (1–247)<input id="ed-slave" type="number" value="2"></label>
+      <label class="f">起始暫存器（留空＝自動學習）<input id="ed-start" type="number" value="0"></label>
+      <label class="f">製造商<input id="ed-mfr" value="中盛科技"></label>
+      <label class="f">型號<input id="ed-model" value="ZS-SHT30-1T-1H"></label>
+      <label class="f">啟用<select id="ed-enabled"><option value="true">是</option><option value="false">否</option></select></label>
+      <label class="f">本機輪詢（add-on 主動讀取）<select id="ed-poll"><option value="true">是</option><option value="false">否</option></select></label>
+      <label class="f">輪詢週期（秒）<input id="ed-poll-interval" type="number" min="1" max="3600" step="1" value="3"></label>
+      <label class="f">要輪詢的寄存器 key（逗號分隔；空白＝全部啟用）<input id="ed-poll-regs" placeholder="temperature,humidity"></label>
+    </div>
+    <div class="sec">寄存器表（每條寄存器 → 一個 HA 感測器實體）</div>
+    <div style="overflow:auto">
+      <table class="regtable" id="ed-regs">
+        <thead><tr>
+          <th>key</th><th>名稱</th><th>位址</th><th>功能碼</th><th>型別</th><th>縮放</th><th>偏移</th><th>小數</th>
+          <th>單位</th><th>Device class</th><th>State class</th><th>Word order</th><th>Sign mode</th><th>啟用</th><th></th>
+        </tr></thead>
+        <tbody id="ed-regs-body"></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost" onclick="addRegRow({})">＋ 新增寄存器</button>
+      <div class="spacer"></div>
+      <button class="ghost" onclick="closeEditor()">取消</button>
+      <button class="primary" onclick="saveDevice()">儲存並產生實體</button>
+    </div>
+    <div class="help" id="ed-msg" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+let STATUS = null, DEVICES = [], TYPES = [], DCLASSES = [], SCLASSES = [];
+let FRAMES_OPEN = false;
+const OPEN_REGS = new Set();
+/* ---------- v1.0: theme & language ---------- */
+const I18N_EN = {"總覽": "Overview", "RS485 裝置": "RS485 devices", "網路介面": "Network", "串口": "UART", "網路連線": "Sockets", "IO 邏輯": "IO logic", "系統": "System", "調適": "Commissioning", "測試 / 即時資料": "Test / live data", "設定": "Settings", "清除": "Clear", "已啟用寄存器 → 實體": "Enabled registers → entities", "已接收 RTU 幀": "RTU frames received", "成功解碼次數": "Successful decodes", "IOTRouter ET2200 閘道": "IOTRouter ET2200 gateway", "狀態": "Status", "載入中…": "Loading…", "ET2200 串口心跳（RS485 採集指令）": "ET2200 serial heartbeat (RS485 poll commands)", "ET2200 網路連線（Socket 出口）": "ET2200 sockets", "最近收到的原始幀": "Recent raw frames", "展開 ▾": "Expand ▾", "收摺 ▴": "Collapse ▴", "尚無資料": "No data yet", "＋ 新增 RS485 裝置": "+ Add RS485 device", "RS485 裝置調適（Modbus RTU 指令）": "RS485 commissioning (Modbus RTU command)", "送出": "Send", "送出與回報視窗（只會顯示送出後收到的資料）": "Send / response window (only data received after sending)", "尚未送出": "Not sent yet", "本機裝置定義：修改站號": "Local device definition: change slave ID", "裝置": "Device", "新站號 (1–247)": "New slave ID (1–247)", "更新本機裝置站號": "Update local slave ID", "波特率": "Baud rate", "資料位": "Data bits", "停止位": "Stop bits", "校驗": "Parity", "無校驗": "None", "奇校驗": "Odd", "偶校驗": "Even", "分幀間隔 (ms)": "Inter-frame gap (ms)", "儲存 ET2200 串口參數": "Save ET2200 UART settings", "即時數值": "Live values", "RTU 幀測試（HTTP ingest）": "RTU frame test (HTTP ingest)", "解碼此幀": "Decode this frame", "尚未測試": "Not tested yet", "最近幀記錄": "Recent frames", "Discovery 設定": "Discovery settings", "儲存設定": "Save settings", "內建 TCP / UDP 接收（選用）": "Built-in TCP / UDP receivers (optional)", "啟用 TCP 接收": "Enable TCP receiver", "啟用 UDP 接收": "Enable UDP receiver", "TCP 端口": "TCP port", "UDP 端口": "UDP port", "說明": "Notes", "MQTT 用戶端設定": "MQTT client settings", "重新讀取": "Reload", "啟用 MQTT 用戶端": "Enable MQTT client", "否（停用）": "No (disabled)", "是": "Yes", "否": "No", "Broker 主機": "Broker host", "Broker 埠": "Broker port", "用戶名": "Username", "儲存 MQTT 設定": "Save MQTT settings", "網路介面（ET2200 原始設定）": "Network (ET2200 raw settings)", "基礎": "Base", "乙太網": "Ethernet", "串口設定（ET2200 原始設定）": "UART settings (ET2200 raw settings)", "心跳（採集指令）": "Heartbeat (poll commands)", "IO 設定（ET2200 原始設定）": "IO settings (ET2200 raw settings)", "網路連線 / Socket 出口（ET2200 原始設定）": "Sockets (ET2200 raw settings)", "IO 邏輯（8 組）": "IO logic (8 rules)", "系統資訊": "System info", "固件更新": "Firmware update", "上傳並更新": "Upload & update", "尚未上傳": "Not uploaded", "設備密碼": "Device password", "變更密碼": "Change password", "系統命令": "System commands", "重啟 ET2200": "Reboot ET2200", "重啟 add-on": "Restart add-on", "恢復出廠設定": "Factory reset", "已連線": "Connected", "未連線": "Disconnected", "已啟用": "Enabled", "未啟用": "Not enabled", "正常": "OK", "無法連線": "Unreachable", "啟用中": "Enabled", "停用": "Disabled", "編輯 / 寄存器": "Edit / registers", "重新產生實體": "Regenerate entities", "刪除": "Delete", "最新寄存器資料（自動捲動）": "Latest register data (auto-scroll)", "目標裝置（選取後自動帶入站號）": "Target device (fills slave ID automatically)", "RTU 指令 HEX（站號已帶入）": "RTU command HEX (slave ID prefilled)", "— 自訂（不帶站號）—": "— Custom (no slave ID) —", "輪詢週期（秒）": "Poll interval (s)", "本機輪詢（add-on 主動讀取）": "Local polling (add-on reads registers)", "要輪詢的寄存器 key（逗號分隔；空白＝全部啟用）": "Registers to poll (comma-separated keys; blank = all enabled)", "從站位址 (1–247)": "Slave address (1–247)", "起始暫存器（留空＝自動學習）": "Start register (blank = auto learn)", "製造商": "Manufacturer", "型號": "Model", "名稱": "Name", "啟用": "Enable", "寄存器表": "Register table", "關閉": "Close", "取消": "Cancel", "儲存並產生實體": "Save & create entities", "＋ 新增寄存器": "+ Add register", "最後解碼": "Last decoded", "從站": "Slave", "起始": "Start", "已連線 MQTT": "MQTT connected", "未連線 MQTT": "MQTT offline", "已更新站號": "Slave ID updated", "已送出調適指令": "Commissioning command sent", "尚未收到回報…": "No response received yet…", "已停用（不使用 MQTT，也不自動搜尋）": "Disabled (no MQTT, no auto-discovery)", "本機輪詢（是否啟用、輪詢秒數、要輪詢哪些寄存器）現在改在「RS485 裝置」各自裝置的編輯視窗內設定。": "Local polling (enable, interval, registers) is now configured inside each RS485 device's editor.", "送出中…": "Sending…", "送出失敗：": "Send failed: ", "失敗：": "Failed: ", "錯誤：": "Error: ", "ID（小寫英文 / 數字 / 底線）": "ID (lowercase letters / digits / underscore)", "裝置資訊": "Device information", "寄存器表（每條寄存器 → 一個 HA 感測器實體）": "Register table (each register → one HA sensor entity)"};
+const ZHCN_CHARS = {"斷": "断", "優": "优", "驗": "验", "較": "较", "線": "线", "設": "设", "刪": "删", "隱": "隐", "號": "号", "載": "载", "範": "范", "沒": "没", "轉": "转", "礎": "础", "採": "采", "個": "个", "負": "负", "帳": "帐", "題": "题", "點": "点", "階": "阶", "週": "周", "兩": "两", "結": "结", "並": "并", "適": "适", "韌": "韧", "試": "试", "見": "见", "狀": "状", "複": "复", "錯": "错", "額": "额", "際": "际", "輸": "输", "顯": "显", "間": "间", "項": "项", "內": "内", "則": "则", "尋": "寻", "隨": "随", "讀": "读", "冊": "册", "補": "补", "態": "态", "製": "制", "長": "长", "網": "网", "輪": "轮", "處": "处", "進": "进", "謹": "谨", "靜": "静", "識": "识", "遠": "远", "預": "预", "規": "规", "標": "标", "頁": "页", "嘗": "尝", "綴": "缀", "換": "换", "覽": "览", "欄": "栏", "動": "动", "機": "机", "說": "说", "關": "关", "記": "记", "證": "证", "現": "现", "來": "来", "佈": "布", "電": "电", "於": "于", "檔": "档", "議": "议", "摺": "折", "時": "时", "無": "无", "須": "须", "選": "选", "備": "备", "語": "语", "詢": "询", "裡": "里", "縮": "缩", "與": "与", "對": "对", "學": "学", "溫": "温", "擴": "扩", "會": "会", "產": "产", "組": "组", "廠": "厂", "單": "单", "響": "响", "應": "应", "暫": "暂", "圍": "围", "誤": "误", "裝": "装", "啟": "启", "傳": "传", "義": "义", "錄": "录", "報": "报", "體": "体", "測": "测", "聽": "听", "實": "实", "嗎": "吗", "圓": "圆", "請": "请", "變": "变", "寫": "写", "戶": "户", "過": "过", "輯": "辑", "數": "数", "幀": "帧", "攜": "携", "條": "条", "擬": "拟", "後": "后", "協": "协", "資": "资", "為": "为", "雙": "双", "連": "连", "徑": "径", "檢": "检", "發": "发", "總": "总", "編": "编", "捲": "卷", "憶": "忆", "訊": "讯", "這": "这", "統": "统", "熱": "热", "視": "视", "儲": "储", "閘": "闸", "級": "级", "開": "开", "敗": "败", "訂": "订", "閱": "阅", "擇": "择", "習": "习", "將": "将", "閾": "阈", "監": "监", "確": "确", "參": "参", "帶": "带", "復": "复", "邏": "逻", "離": "离", "稱": "称", "類": "类", "註": "注", "從": "从", "調": "调", "碼": "码", "閉": "闭", "別": "别"};
+
+let UI_LANG = "zh-TW";
+try { UI_LANG = localStorage.getItem("et2200_lang") || "zh-TW"; } catch (e) {}
+const I18N_ORIG = new WeakMap();
+function t2s(text) { let out = ""; for (const ch of String(text)) out += (ZHCN_CHARS[ch] || ch); return out; }
+function applyLanguage() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) {
+    const pe = n.parentElement;
+    if (!pe || pe.tagName === "SCRIPT" || pe.tagName === "STYLE") continue;
+    if (pe.closest && pe.closest("#lang-sel")) continue;
+    let orig = I18N_ORIG.get(n);
+    if (orig === undefined) { orig = n.nodeValue; I18N_ORIG.set(n, orig); }
+    const key = orig.trim();
+    let out = orig;
+    if (UI_LANG === "en" && I18N_EN[key] !== undefined) out = orig.replace(key, I18N_EN[key]);
+    else if (UI_LANG === "zh-CN") out = t2s(orig);
+    if (n.nodeValue !== out) n.nodeValue = out;
+  }
+  document.documentElement.lang = UI_LANG;
+  const sel = document.getElementById("lang-sel"); if (sel && sel.value !== UI_LANG) sel.value = UI_LANG;
+  const tb = document.getElementById("theme-btn"); if (tb) tb.textContent = document.documentElement.classList.contains("dark") ? "☀️" : "🌙";
+}
+function setLanguage(lang) { UI_LANG = lang; try { localStorage.setItem("et2200_lang", lang); } catch (e) {} applyLanguage(); }
+function toggleTheme() {
+  const dark = !document.documentElement.classList.contains("dark");
+  document.documentElement.classList.toggle("dark", dark);
+  try { localStorage.setItem("et2200_theme", dark ? "dark" : "light"); } catch (e) {}
+  const tb = document.getElementById("theme-btn"); if (tb) tb.textContent = dark ? "☀️" : "🌙";
+}
+function initAppearance() {
+  let theme = "light"; try { theme = localStorage.getItem("et2200_theme") || "light"; } catch (e) {}
+  document.documentElement.classList.toggle("dark", theme === "dark");
+  let lang = "zh-TW"; try { lang = localStorage.getItem("et2200_lang") || "zh-TW"; } catch (e) {}
+  UI_LANG = lang;
+  const sel = document.getElementById("lang-sel"); if (sel) sel.value = lang;
+  applyLanguage();
+  const tb = document.getElementById("theme-btn"); if (tb) tb.textContent = theme === "dark" ? "☀️" : "🌙";
+  const mo = new MutationObserver(() => { if (window._i18nTick) return; window._i18nTick = true; requestAnimationFrame(() => { window._i18nTick = false; applyLanguage(); }); });
+  mo.observe(document.body, {childList:true, subtree:true, characterData:true});
+}
+function toggleFrames() {
+  FRAMES_OPEN = !FRAMES_OPEN;
+  const box = $("frames-box"), btn = $("frames-toggle");
+  if (box) box.style.display = FRAMES_OPEN ? "block" : "none";
+  if (btn) btn.textContent = FRAMES_OPEN ? "收摺 ▴" : "展開 ▾";
+}
+function onRegToggle(id, open) {
+  if (open) OPEN_REGS.add(id); else OPEN_REGS.delete(id);
+}
+document.addEventListener("input", (e) => {
+  if (!e.target || !e.target.closest) return;
+  if (e.target.closest("#tab-settings")) window._settingsDirty = true;
+  if (e.target.closest("#tab-etmqtt")) window._mqttDirty = true;
+});
+document.addEventListener("change", (e) => {
+  if (!e.target || !e.target.closest) return;
+  if (e.target.closest("#tab-settings")) window._settingsDirty = true;
+  if (e.target.closest("#tab-etmqtt")) window._mqttDirty = true;
+});
+let EDIT_ID = null, REGS = [];
+
+const $ = (id) => document.getElementById(id);
+function toast(msg, err) { const t = $("toast"); t.textContent = msg; t.className = "toast show" + (err ? " err" : ""); clearTimeout(window._toastT); window._toastT = setTimeout(() => t.className = "toast", 3200); }
+async function api(path, opts) {
+  const r = await fetch(path, Object.assign({headers: {"Content-Type": "application/json"}}, opts || {}));
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+  return j;
+}
+function esc(s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+function fmtVal(v) { if (v === null || v === undefined) return "—"; if (typeof v === "number") return (Number.isInteger(v) ? v : v.toFixed(2)).toString(); return String(v); }
+function ts(sec) { if (!sec) return "—"; const d = new Date(sec * 1000); return d.toLocaleTimeString("zh-TW", {hour12:false}); }
+
+document.querySelectorAll("nav button[data-tab]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+  b.classList.add("active"); $( "tab-" + b.dataset.tab ).classList.add("active");
+  if (b.dataset.tab === "devices") loadDevices();
+  if (typeof onTabShown === "function") onTabShown(b.dataset.tab);
+});
+
+async function loadAll() {
+  try {
+    STATUS = await api("api/status");
+    renderStatus();
+    await loadDevices();
+  } catch (e) { toast("載入失敗: " + e.message, true); }
+}
+async function loadMeta() {
+  const j = await api("api/meta");
+  TYPES = j.types; DCLASSES = j.device_classes; SCLASSES = j.state_classes;
+}
+async function loadDevices() {
+  const j = await api("api/devices");
+  DEVICES = j.devices; window._LASTVALS = j.last_values || {};
+  const DL = j.device_log || {};
+  const box = $("device-list"); const lv = window._LASTVALS;
+  if (!DEVICES.length) { box.innerHTML = '<div class="card muted">尚未新增任何 RS485 裝置。點「新增 RS485 裝置」開始。</div>'; return; }
+  box.innerHTML = DEVICES.map(d => {
+    const last = lv[d.id];
+    const vals = (last && last.values) || {};
+    const vhtml = Object.keys(vals).length ? Object.entries(vals).map(([k, v]) => `<div class="value"><b>${esc(fmtVal(v))}</b>${esc(k)}</div>`).join("") : '<span class="muted small">尚未收到資料</span>';
+    const regs = (d.registers || []).map(r => `<tr><td class="mono">${esc(r.key)}</td><td>${esc(r.name)}</td><td>${esc(r.address)}</td><td>${esc(r.function)}</td><td>${esc(r.type)}</td><td>${esc(r.scale)}</td><td>${esc(r.unit)}</td><td>${esc(r.device_class || "")}</td><td>${r.enabled === false ? "✗" : "✓"}</td></tr>`).join("");
+    const logs = (DL[d.id] || []).slice().reverse();
+    const loghtml = logs.length ? logs.map(e => `<div class="logline"><span class="muted">${ts(e.ts)}</span> ${Object.entries(e.values || {}).map(([k, v]) => esc(k) + " " + esc(fmtVal(v))).join(" ・ ")}<div class="mono muted">${esc(e.frame)}${e.via ? " ・ " + esc(e.via) : ""}</div></div>`).join("") : '<div class="muted small">尚無資料</div>';
+    return `<div class="device"><div class="device-flex"><div class="device-main">
+      <div class="row"><h3>${esc(d.name)} <span class="pill ${d.enabled === false ? "bad" : "ok"}">${d.enabled === false ? "停用" : "啟用中"}</span> <span class="pill ${d.local_poll === false ? "bad" : "ok"}">本機輪詢 ${d.local_poll === false ? "停用" : "啟用"}</span></h3><div class="spacer"></div>
+        <span class="muted small">ID: <span class="mono">${esc(d.id)}</span> ・ 從站 ${esc(d.slave_id)} ・ 起始 ${esc(d.start_address)}</span></div>
+      <div class="muted small">${esc(d.manufacturer || "")} ${esc(d.model || "")}</div>
+      <div class="values">${vhtml}</div>
+      <details ${OPEN_REGS.has(d.id) ? "open" : ""} ontoggle="onRegToggle('${esc(d.id)}', this.open)"><summary class="small muted" style="cursor:pointer">寄存器表（${(d.registers || []).length}）</summary>
+        <table style="margin-top:6px"><thead><tr><th>key</th><th>名稱</th><th>位址</th><th>功能碼</th><th>型別</th><th>縮放</th><th>單位</th><th>device_class</th><th>啟用</th></tr></thead><tbody>${regs}</tbody></table></details>
+      <div class="row" style="margin-top:10px">
+        <button class="ghost" onclick="openEditor('${esc(d.id)}')">編輯 / 寄存器</button>
+        <button class="ghost" onclick="publishDiscovery('${esc(d.id)}')">重新產生實體</button>
+        <button class="danger" onclick="deleteDevice('${esc(d.id)}')">刪除</button>
+        <span class="muted small">${last ? ("最後解碼 " + ts(last.ts) + " ・ " + last.frame) : ""}</span>
+      </div>
+      </div><div class="devlog"><div class="devlog-title">最新寄存器資料（自動捲動）</div><div class="devlog-body">${loghtml}</div></div></div>
+    </div>`;
+  }).join("");
+  box.querySelectorAll(".devlog-body").forEach(el => { el.scrollTop = el.scrollHeight; });
+  fillDebugDevices();
+}
+
+function renderStatus() {
+  const s = STATUS; if (!s) return;
+  $("ver").textContent = "v" + s.version;
+  const mq = s.mqtt || {};
+  const rx = s.receivers || {}, ex = s.extra_mqtt || {}, poll = s.local_poll || {};
+  const anyMqtt = mq.connected || ex.connected;
+  $("b-mqtt").textContent = "MQTT " + (anyMqtt ? "已連線" : "未連線");
+  $("b-mqtt").className = "badge " + (anyMqtt ? "ok" : "bad");
+  const et = s.et2200 || {};
+  $("b-et").textContent = "ET2200 " + (et.ok ? "連線正常" : "無法連線");
+  $("b-et").className = "badge " + (et.ok ? "ok" : "bad");
+  $("s-devices").textContent = s.device_count;
+  $("s-regs").textContent = s.register_count;
+  $("s-frames").textContent = s.stats.frames_total;
+  $("s-decoded").textContent = s.stats.frames_decoded;
+
+  const dev = et.device || {};
+  const wifi = et.wifi || {}; const sta = wifi.sta || {};
+  const rows = [
+    ["連線狀態", et.ok ? '<span class="pill ok">正常</span>' : `<span class="pill bad">${esc(et.error || "失敗")}</span>`],
+    ["主機", esc(et.host || "")],
+    ["型號 / SN", esc(dev.model || "") + " / " + esc(dev.sn || "")],
+    ["韌體版本", esc(dev.ver || "")],
+    ["Modbus 位址", esc(dev.addr)],
+    ["WiFi 客戶端", sta.enable ? (esc(sta.ssid) + " ・ " + esc(sta.ip) + (sta.state ? ' <span class="pill ok">已連線</span>' : '')) : '停用'],
+  ];
+  if (et.uart) rows.push(["串口參數", esc(et.uart.baudrate) + " bps ・ dataBits " + esc(et.uart.dataBits) + " ・ stop " + esc(et.uart.stopBits) + " ・ parity " + esc(et.uart.parityBits) + " ・ gap " + esc(et.uart.interframeGap) + " ms"]);
+  if (et.io) rows.push(["IO 數量", "DI " + et.io.di + " ・ DO " + et.io.do + " ・ AI " + et.io.ai + " ・ AO " + et.io.ao]);
+  $("gw-info").innerHTML = rows.map(r => `<div>${r[0]}</div><div>${r[1]}</div>`).join("");
+
+  const tcpS = rx.tcp || {}, udpS = rx.udp || {};
+  const tcpTxt = tcpS.running ? '<span class="pill ok">監聽 :' + esc(tcpS.port) + '</span>' + (tcpS.connections ? ' 連線 ' + esc(tcpS.connections) : '')
+    : (tcpS.enabled ? '<span class="pill bad">' + esc(tcpS.last_error || "未啟動") + '</span>' : '停用');
+  const udpTxt = udpS.running ? '<span class="pill ok">監聽 :' + esc(udpS.port) + '</span>' : (udpS.enabled ? '<span class="pill bad">' + esc(udpS.last_error || "未啟動") + '</span>' : '停用');
+  const mqEnabled = (s.settings || {}).mqtt_client_enabled === true;
+  const exTxt = mqEnabled ? ((mq.connected ? '<span class="pill ok">已連線</span> ' : '<span class="pill bad">未連線</span> ') + esc(mq.host || "") + ":" + esc(mq.port || "") + (mq.connected ? "" : (" " + esc(mq.last_error || "")))) : '停用（不使用 MQTT，也不自動搜尋）';
+  $("mqtt-info").innerHTML = [
+    ["MQTT 用戶端", exTxt],
+    ["Broker", esc(mq.host || "") + ":" + esc(mq.port || "")],
+    ["ET2200 資料出口（Socket）", ((et.sockets || []).filter(x => x.type > 0).length ? ('<span class="pill ok">' + (et.sockets || []).filter(x => x.type > 0).length + ' 條啟用</span>') : '<span class="pill bad">全部停用 — ET2200 無法送出 RS485 資料</span>')],
+    ["訂閱 topics", '<span class="mono">' + esc((mq.topics || []).join(", ")) + "</span>"],
+    ["本機輪詢", poll.enabled ? ('<span class="pill ok">啟用</span> ' + esc(poll.count) + ' 台（各裝置設定）・ 已送出 ' + esc(((poll.stats || {}).sent) || 0) + ' 次') : '未啟用'],
+    ["TCP 接收", tcpTxt],
+    ["UDP 接收", udpTxt],
+    ["Discovery prefix", esc((s.settings || {}).discovery_prefix || "")],
+    ["Node prefix", esc((s.settings || {}).node_prefix || "")],
+    ["MQTT 錯誤", mqEnabled ? esc(mq.last_error || "—") : "—"],
+  ].map(r => `<div>${r[0]}</div><div>${r[1]}</div>`).join("");
+  if (!window._settingsDirty) {
+    const st = s.settings || {};
+    $("set-dp").value = st.discovery_prefix || "homeassistant";
+    $("set-np").value = st.node_prefix || "et2200_for_ha";
+    $("set-tcp-en").value = st.tcp_listen_enabled === false ? "false" : "true";
+    $("set-tcp-port").value = (st.tcp_listen_port === undefined ? 19000 : st.tcp_listen_port);
+    $("set-udp-en").value = st.udp_listen_enabled === false ? "false" : "true";
+    $("set-udp-port").value = (st.udp_listen_port === undefined ? 19001 : st.udp_listen_port);
+    $("set-rx-status").textContent = "TCP " + (tcpS.running ? "監聽 " + tcpS.port : "未監聽") + " ・ UDP " + (udpS.running ? "監聽 " + udpS.port : "未監聽");
+  }
+  fillMqttForm();
+
+  const hb = et.heartbeat || [];
+  $("hb-box").innerHTML = hb.length ? `<table><thead><tr><th>#</th><th>啟用</th><th>週期(s)</th><th>採集指令 (HEX)</th><th>解碼</th></tr></thead><tbody>` + hb.map((e, i) => {
+    let desc = ""; try { const p = parseReq(e.pkg); if (p) desc = `從站 ${p.slave} ・ 功能碼 ${String(p.function).padStart(2,"0")}H ・ 起始 ${p.start} ・ 數量 ${p.count}`; } catch (x) {}
+    return `<tr><td>${i}</td><td>${e.enable ? "✓" : "✗"}</td><td>${esc(e.cyc)}</td><td class="mono">${esc(e.pkg || "")}</td><td>${esc(desc)}</td></tr>`;
+  }).join("") + "</tbody></table>" : '<span class="muted">無心跳設定</span>';
+
+  const socks = et.sockets || [];
+  $("sock-box").innerHTML = socks.length ? `<table><thead><tr><th>出口</th><th>類型</th><th>狀態</th><th>位址</th><th>埠</th></tr></thead><tbody>` + socks.map(x => `<tr><td>${x.index}</td><td>${["停用","TCP","UDP","MQTT"][x.type] !== undefined ? ["停用","TCP","UDP","MQTT"][x.type] : x.type}</td><td>${x.status ? '<span class="pill ok">已連線</span>' : '<span class="pill bad">未連線</span>'}</td><td>${esc(x.addr)}</td><td>${esc(x.port)}</td></tr>`).join("") + "</tbody></table>" : '<span class="muted">無資料</span>';
+
+  const f = s.frames || [];
+  $("frames-box").innerHTML = f.length ? `<table><thead><tr><th>時間</th><th>來源</th><th>HEX</th><th>結果</th></tr></thead><tbody>` + f.map(x => `<tr><td>${ts(x.ts)}</td><td>${esc(x.via)}${x.topic ? " " + esc(x.topic) : ""}</td><td class="mono">${esc(x.hex)}</td><td>${x.ok ? '<span class="pill ok">解碼</span>' : '<span class="pill bad">' + esc(x.error) + "</span>"}</td></tr>`).join("") + "</tbody></table>" : '<span class="muted">尚無資料</span>';
+  $("frames-box2").innerHTML = $("frames-box").innerHTML;
+
+  const lv = s.last_values || {};
+  const entries = Object.entries(lv);
+  $("values-box").innerHTML = entries.length ? entries.map(([id, o]) => `<div style="margin-bottom:6px"><b>${esc(id)}</b> <span class="muted">${ts(o.ts)}</span> ・ ${esc(o.frame)}<div class="values">${Object.entries(o.values || {}).map(([k, v]) => `<div class="value"><b>${esc(fmtVal(v))}</b>${esc(k)}</div>`).join("")}</div></div>`).join("") : '<span class="muted">尚未收到資料</span>';
+  updateDebugOutput();
+}
+function parseReq(hex) {
+  if (!hex || hex.length < 8) return null;
+  const b = []; for (let i = 0; i < hex.length; i += 2) b.push(parseInt(hex.substr(i, 2), 16));
+  if (b.length < 8) return null;
+  return { slave: b[0], function: b[1], start: (b[2] << 8) | b[3], count: (b[4] << 8) | b[5] };
+}
+
+// ---------------- editor ----------------
+function regSelect(values, cur) { return values.map(v => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${v === "" ? "—" : esc(v)}</option>`).join(""); }
+function addRegRow(r) {
+  r = r || {};
+  const tr = document.createElement("tr");
+  const sel = (arr, cur) => arr.map(v => `<option value="${esc(v)}" ${String(v) === String(cur) ? "selected" : ""}>${v === "" ? "—" : esc(v)}</option>`).join("");
+  tr.innerHTML = `
+    <td><input data-k="key" value="${esc(r.key || "")}" placeholder="temperature" style="min-width:88px"></td>
+    <td><input data-k="name" value="${esc(r.name || "")}" placeholder="溫度" style="min-width:64px"></td>
+    <td><input data-k="address" type="number" value="${esc(r.address ?? 0)}" class="w4"></td>
+    <td><select data-k="function">${sel([4,3,2,1], r.function ?? 4)}</select></td>
+    <td><select data-k="type">${sel(TYPES, r.type || "uint16")}</select></td>
+    <td><input data-k="scale" type="number" step="any" value="${esc(r.scale ?? 1)}" class="w4"></td>
+    <td><input data-k="offset" type="number" step="any" value="${esc(r.offset ?? 0)}" class="w4"></td>
+    <td><input data-k="precision" type="number" min="0" max="6" value="${esc(r.precision ?? 1)}" class="w4"></td>
+    <td><input data-k="unit" value="${esc(r.unit || "")}" style="width:56px;min-width:56px"></td>
+    <td><select data-k="device_class">${sel(DCLASSES, r.device_class || "")}</select></td>
+    <td><select data-k="state_class">${sel(SCLASSES, r.state_class || "")}</select></td>
+    <td><select data-k="word_order">${sel(["big","little"], r.word_order || "big")}</select></td>
+    <td><select data-k="sign_mode">${sel(["", "offset10000"], r.sign_mode || "")}</select></td>
+    <td><select data-k="enabled">${sel(["true","false"], String(r.enabled !== false))}</select></td>
+    <td><button class="danger" style="height:26px;padding:0 6px" onclick="this.closest('tr').remove()">✕</button></td>`;
+  $("ed-regs-body").appendChild(tr);
+}
+function collectRegs() {
+  const out = [];
+  for (const tr of $("ed-regs-body").querySelectorAll("tr")) {
+    const g = k => tr.querySelector(`[data-k="${k}"]`)?.value ?? "";
+    const r = { key: g("key").trim(), name: g("name").trim(), address: Number(g("address")), function: Number(g("function")), type: g("type"),
+      scale: Number(g("scale")), offset: Number(g("offset")), precision: g("precision") === "" ? null : Number(g("precision")), unit: g("unit"),
+      device_class: g("device_class"), state_class: g("state_class"), word_order: g("word_order"), enabled: g("enabled") === "true" };
+    if (g("sign_mode")) r.sign_mode = g("sign_mode");
+    if (!r.key && !r.name) continue;
+    out.push(r);
+  }
+  return out;
+}
+function openEditor(id) {
+  EDIT_ID = id; $("ed-msg").innerHTML = ""; $("ed-regs-body").innerHTML = "";
+  const d = id ? DEVICES.find(x => x.id === id) : null;
+  $("ed-title").textContent = d ? ("編輯裝置：" + d.name) : "新增 RS485 裝置";
+  $("ed-id").value = d ? d.id : ""; $("ed-id").disabled = !!d;
+  $("ed-name").value = d ? d.name : ""; $("ed-slave").value = d ? d.slave_id : 2;
+  $("ed-start").value = d ? (d.start_address ?? 0) : 0;
+  $("ed-mfr").value = d ? (d.manufacturer || "") : ""; $("ed-model").value = d ? (d.model || "") : "";
+  $("ed-enabled").value = String(d ? d.enabled !== false : true);
+  $("ed-poll").value = String(d ? d.local_poll !== false : true);
+  $("ed-poll-interval").value = d ? (d.poll_interval ?? 3) : 3;
+  $("ed-poll-regs").value = d ? ((d.poll_registers || []).join(",")) : "";
+  (d ? (d.registers || []) : []).forEach(r => addRegRow(r));
+  $("editor").classList.add("open");
+}
+function closeEditor() { $("editor").classList.remove("open"); }
+async function saveDevice() {
+  const body = { id: $("ed-id").value.trim().toLowerCase(), name: $("ed-name").value.trim(), slave_id: Number($("ed-slave").value),
+    start_address: $("ed-start").value === "" ? null : Number($("ed-start").value), manufacturer: $("ed-mfr").value.trim(), model: $("ed-model").value.trim(),
+    enabled: $("ed-enabled").value === "true", local_poll: $("ed-poll").value === "true",
+    poll_interval: Number($("ed-poll-interval").value || 3),
+    poll_registers: $("ed-poll-regs").value.split(",").map(s => s.trim()).filter(Boolean), registers: collectRegs() };
+  try {
+    let r;
+    if (EDIT_ID) r = await api("api/devices/" + encodeURIComponent(EDIT_ID), {method: "PUT", body: JSON.stringify(body)});
+    else r = await api("api/devices", {method: "POST", body: JSON.stringify(body)});
+    toast("已儲存，已發佈 " + (r.discovery_topics || []).length + " 個實體設定");
+    closeEditor(); await loadAll();
+  } catch (e) { $("ed-msg").innerHTML = '<span style="color:#c0392b">儲存失敗：' + esc(e.message) + "</span>"; toast("儲存失敗: " + e.message, true); }
+}
+async function deleteDevice(id) {
+  if (!confirm("確定刪除裝置 " + id + " 及其所有 HA 實體？")) return;
+  try { await api("api/devices/" + encodeURIComponent(id), {method: "DELETE"}); toast("已刪除"); await loadAll(); } catch (e) { toast(e.message, true); }
+}
+async function publishDiscovery(id) {
+  try { const r = await api("api/devices/" + encodeURIComponent(id) + "/discover", {method: "POST"}); toast("已重新發佈 " + (r.discovery_topics || []).length + " 個實體"); await loadAll(); } catch (e) { toast(e.message, true); }
+}
+async function doIngest() {
+  const hex = $("ingest-hex").value.trim().replace(/\s+/g, "");
+  try { const r = await api("api/ingest", {method: "POST", body: JSON.stringify({hex})}); $("ingest-out").textContent = JSON.stringify(r.result, null, 2); if (r.ok) loadAll(); else toast("解碼失敗: " + (r.result.error || ""), true); }
+  catch (e) { $("ingest-out").textContent = "錯誤: " + e.message; }
+}
+async function saveSettings() {
+  const body = {
+    discovery_prefix: $("set-dp").value, node_prefix: $("set-np").value,
+    tcp_listen_enabled: $("set-tcp-en").value === "true", tcp_listen_port: Number($("set-tcp-port").value),
+    udp_listen_enabled: $("set-udp-en").value === "true", udp_listen_port: Number($("set-udp-port").value),
+  };
+  try { await api("api/settings", {method: "POST", body: JSON.stringify(body)}); toast("設定已儲存"); window._settingsDirty = false; await loadAll(); } catch (e) { toast(e.message, true); }
+}
+
+function fillDebugDevices() {
+  const a = $("dbg-dev"), b = $("dbg2-dev"); if (!a || !b) return;
+  const curA = a.value, curB = b.value;
+  a.innerHTML = '<option value="">— 自訂（不帶站號）—</option>' + DEVICES.map(d => `<option value="${esc(d.id)}">${esc(d.name)} (站號 ${esc(d.slave_id)})</option>`).join("");
+  b.innerHTML = DEVICES.map(d => `<option value="${esc(d.id)}">${esc(d.name)} (站號 ${esc(d.slave_id)})</option>`).join("");
+  if (DEVICES.some(d => d.id === curA)) a.value = curA;
+  if (DEVICES.some(d => d.id === curB)) b.value = curB;
+  if (a.value !== window._dbgLastDev) { window._dbgLastDev = a.value; debugDeviceChanged(); }
+}
+function debugDeviceChanged() {
+  window._dbgLastDev = $("dbg-dev").value;
+  const d = DEVICES.find(x => x.id === window._dbgLastDev);
+  if (!d) return;
+  $("dbg-hex").value = String(d.slave_id).padStart(2, "0").toUpperCase() + " ";
+  $("dbg2-dev").value = d.id; $("dbg2-slave").value = d.slave_id;
+}
+function fillDebugUart() {
+  if (!CFG || !$("dbg-baud")) return;
+  const u = CFG.uart || {};
+  $("dbg-baud").value = String(u.baudrate ?? 9600);
+  $("dbg-db").value = String(u.dataBits ?? 3); $("dbg-sb").value = String(u.stopBits ?? 1);
+  $("dbg-par").value = String(u.parityBits ?? 0); $("dbg-gap").value = u.interframeGap ?? 50;
+}
+async function sendDebugHex() {
+  const txt = $("dbg-hex").value.trim();
+  const dev = DEVICES.find(x => x.id === $("dbg-dev").value);
+  $("dbg-msg").textContent = "送出中…";
+  window._debugSince = Date.now() / 1000 - 0.02;
+  window._debugRequest = null;
+  $("dbg-out").textContent = "送出中…";
+  try {
+    const r = await api("api/debug/modbus", {method: "POST", body: JSON.stringify({hex: txt, slave: dev ? dev.slave_id : null})});
+    if (!r.ok) { $("dbg-msg").textContent = "失敗：" + (r.error || ""); window._debugSince = null; $("dbg-out").textContent = "送出失敗：" + (r.error || ""); return; }
+    window._debugRequest = r.sent_hex || r.request;
+    $("dbg-hex").value = window._debugRequest;
+    $("dbg-msg").textContent = "已送出 → 等待回報…";
+    await loadAll();
+    updateDebugOutput();
+  } catch (e) { $("dbg-msg").textContent = "錯誤：" + e.message; $("dbg-out").textContent = "錯誤：" + e.message; }
+}
+function updateDebugOutput() {
+  const el = $("dbg-out"); if (!el || !window._debugSince) return;
+  const fs = ((STATUS && STATUS.frames) || []).filter(f => f.ts >= window._debugSince);
+  let s = "送出：" + (window._debugRequest || "（等待系統回應）") + "\n";
+  s += fs.length ? fs.map(f => "[" + ts(f.ts) + "] " + (f.ok ? (f.decoded && f.decoded.length ? "解碼 " : "回應 ") : ("錯誤 " + (f.error || ""))) + f.hex + (f.topic ? "  (" + f.topic + ")" : "")).join("\n") : "尚未收到回報…";
+  el.textContent = s;
+}
+async function clearAllData() {
+  try { await api("api/clear", {method: "POST", body: "{}"}); window._debugSince = null; window._debugRequest = null;
+    if ($("dbg-out")) $("dbg-out").textContent = "尚未送出";
+    if ($("dbg-msg")) $("dbg-msg").textContent = "";
+    $("ingest-out").textContent = "尚未測試";
+    toast("已清除接收幀與解碼資料"); await loadAll();
+  } catch (e) { toast(e.message, true); }
+}
+async function restartAddon() {
+  if (!confirm("確定重啟 IOTRouter ET2200 add-on？")) return;
+  try { await api("api/restart", {method: "POST", body: "{}"}); toast("已送出重啟指令，add-on 正在重新啟動…"); } catch (e) { toast(e.message, true); }
+}
+async function applyDebugSlave() {
+  const id = $("dbg2-dev").value; const d = DEVICES.find(x => x.id === id);
+  if (!d) { $("dbg2-msg").textContent = "請選擇裝置"; return; }
+  const n = Number($("dbg2-slave").value);
+  if (!(n >= 1 && n <= 247)) { $("dbg2-msg").textContent = "站號需 1–247"; return; }
+  try { const copy = JSON.parse(JSON.stringify(d)); copy.slave_id = n; await api("api/devices/" + encodeURIComponent(id), {method: "PUT", body: JSON.stringify(copy)}); $("dbg2-msg").textContent = "已更新為站號 " + n; toast("已更新站號"); await loadAll(); }
+  catch (e) { $("dbg2-msg").textContent = "失敗：" + e.message; }
+}
+async function saveDebugUart() {
+  const data = {baudrate: Number($("dbg-baud").value), dataBits: Number($("dbg-db").value), stopBits: Number($("dbg-sb").value), parityBits: Number($("dbg-par").value), interframeGap: Number($("dbg-gap").value)};
+  if (!(data.interframeGap >= 50 && data.interframeGap <= 1000)) { alert("分幀間隔需 50~1000 ms"); return; }
+  await setCfg("/uartInfo/base", data, "串口基礎設定已儲存");
+}
+
+(async function init() {
+  initAppearance();
+  try { await loadMeta(); } catch (e) { toast(e.message, true); }
+  await loadAll();
+  setInterval(loadAll, 4000);
+})();
+</script>
+<script>
+"use strict";
+/* ====================================================================
+   ET2200 WEB config port: 網路介面 / 串口 / IO / 網路連線 / IO邏輯 / 系統
+   Every value is read live from the ET2200 (GET side) and written back
+   with the same set_req payloads the original ET2200 web UI sends.
+   ==================================================================== */
+let CFG = null, CFG_TS = 0, NET_SUB = "base", UART_SUB = "base", IO_SUB = "di", SOCK_IDX = 0;
+
+function onTabShown(name) {
+  if (["etnet", "etuart", "etio", "etsock", "etlogic", "etsys"].includes(name)) {
+    if (!CFG || Date.now() - CFG_TS > 15000) fetchConfig(false); else renderConfig();
+  }
+  if (name === "etmqtt") fillMqttForm(true);
+  if (name === "debug") { fillDebugDevices(); if (!CFG || Date.now() - CFG_TS > 15000) fetchConfig(false); else fillDebugUart(); }
+}
+async function fetchConfig(showToast) {
+  try {
+    const r = await api("api/et2200/config");
+    if (!r.data) throw new Error(r.error || "no data");
+    CFG = r.data; CFG_TS = Date.now();
+    renderConfig();
+    if (showToast) toast("已重新讀取 ET2200 設定" + ((r.errors && r.errors.length) ? "（部分失敗 " + r.errors.length + " 項）" : ""));
+  } catch (e) { toast("讀取 ET2200 設定失敗: " + e.message, true); }
+}
+function renderConfig() {
+  if (!CFG) return;
+  renderNet(); renderUart(); renderIO(); renderSockets(); renderLogic(); renderSys(); fillDebugUart();
+}
+function opt(v, label, cur) { return `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${esc(label)}</option>`; }
+function ipOk(s) { return /^((25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(25[0-5]|2[0-4]\d|[01]?\d\d?)$/.test(s); }
+async function setCfg(path, data, okMsg) {
+  try {
+    await api("api/et2200/set", {method: "POST", body: JSON.stringify({path, data})});
+    toast(okMsg || "已儲存");
+    await fetchConfig(false);
+    loadAll();
+    return true;
+  } catch (e) { toast("儲存失敗: " + e.message, true); alert("儲存失敗: " + e.message); return false; }
+}
+
+/* ---------------------------- 網路介面 ---------------------------- */
+function netSub(s) { NET_SUB = s; renderNet(); }
+function renderNet() {
+  if (!CFG) return;
+  document.querySelectorAll("#net-tabs button").forEach(b => b.classList.toggle("active", b.dataset.sub === NET_SUB));
+  const pane = $("net-pane");
+  if (NET_SUB === "base") {
+    const n = CFG.net || {};
+    pane.innerHTML = `<div class="formgrid">
+      <label class="f">路由優先級<select id="net-prio"><option value="0">Ethernet &lt; WiFi（優先 WiFi）</option><option value="1">Ethernet &gt; WiFi（優先乙太網）</option></select></label>
+      <label class="f">主 DNS<input id="net-dns0" value="${esc(n.dns0 || "")}"></label>
+      <label class="f">備 DNS<input id="net-dns1" value="${esc(n.dns1 || "")}"></label>
+    </div><div class="row" style="margin-top:10px"><button class="primary" onclick="saveNetBase()">儲存</button>
+      <span class="help">DNS 為 IPv4；主 DNS 必填、備 DNS 可留空（主 DNS 失效時自動切換）。</span></div>`;
+    $("net-prio").value = String(n.prio ?? 0);
+  } else if (NET_SUB === "eth") {
+    const e = CFG.eth || {};
+    pane.innerHTML = `<div class="formgrid">
+      <label class="f">模式<select id="eth-mode"><option value="0">DHCP</option><option value="1">靜態 IP</option></select></label>
+      <label class="f">IP 位址<input id="eth-ip" value="${esc(e.ip || "")}"></label>
+      <label class="f">子網掩碼<input id="eth-mask" value="${esc(e.mask || "")}"></label>
+      <label class="f">閘道<input id="eth-gw" value="${esc(e.gw || "")}"></label>
+      <label class="f">MAC（唯讀）<input value="${esc(e.mac || "")}" disabled></label>
+      <label class="f">連線狀態（唯讀）<input value="${e.state ? "已連線" : "未連線"}" disabled></label>
+    </div><div class="row" style="margin-top:10px"><button class="primary" onclick="saveEth()">儲存</button></div>`;
+    $("eth-mode").value = String(e.mode ?? 0);
+  } else if (NET_SUB === "wifi") {
+    const w = CFG.wifi || {}; const ap = w.ap || {}, sta = w.sta || {};
+    pane.innerHTML = `<div class="peer">
+      <fieldset><legend>WiFi 熱點（AP）</legend><div class="formgrid">
+        <label class="f">啟用<input type="checkbox" id="ap-en" ${ap.enable ? "checked" : ""}></label>
+        <label class="f">熱點名稱 (SSID)<input id="ap-ssid" maxlength="32" value="${esc(ap.ssid || "")}"></label>
+        <label class="f">密碼（已隱藏）<input type="password" id="ap-passwd" autocomplete="new-password" maxlength="32" value="${esc(ap.passwd || "")}" placeholder="未設定"></label>
+        <label class="f">隱藏熱點<select id="ap-hidden">${opt(0, "否", ap.hidden ?? 0)}${opt(1, "是", ap.hidden ?? 0)}</select></label>
+        <label class="f">熱點 IP<input id="ap-ip" value="${esc(ap.ip || "")}"></label>
+        <label class="f">熱點掩碼<input id="ap-mask" value="${esc(ap.mask || "")}"></label>
+        <label class="f">MAC（唯讀）<input value="${esc(ap.mac || "")}" disabled></label>
+      </div></fieldset>
+      <fieldset><legend>WiFi 客戶端（STA）</legend><div class="formgrid">
+        <label class="f">啟用<input type="checkbox" id="sta-en" ${sta.enable ? "checked" : ""}></label>
+        <label class="f">SSID<input id="sta-ssid" maxlength="32" value="${esc(sta.ssid || "")}"></label>
+        <label class="f">密碼（已隱藏）<input type="password" id="sta-passwd" autocomplete="new-password" maxlength="32" value="${esc(sta.passwd || "")}" placeholder="未設定"></label>
+        <label class="f">模式<select id="sta-mode">${opt(0, "DHCP", sta.mode ?? 0)}${opt(1, "靜態", sta.mode ?? 0)}</select></label>
+        <label class="f">IP<input id="sta-ip" value="${esc(sta.ip || "")}"></label>
+        <label class="f">掩碼<input id="sta-mask" value="${esc(sta.mask || "")}"></label>
+        <label class="f">閘道<input id="sta-gw" value="${esc(sta.gw || "")}"></label>
+        <label class="f">MAC（唯讀）<input value="${esc(sta.mac || "")}" disabled></label>
+        <label class="f">狀態（唯讀）<input value="${sta.state ? "已連線" : "未連線"}" disabled></label>
+      </div></fieldset></div>
+      <div class="row"><button class="primary" onclick="saveWifi()">儲存 WiFi 設定</button>
+        <span class="help">儲存後部分變更可能需要重啟 ET2200 才會生效（請見 ET2200 原廠說明）。<br>
+        密碼欄位已隱藏：保持原有圓點（********）不變＝不修改密碼；直接輸入新值＝變更密碼。</span></div>`;
+  } else if (NET_SUB === "adv") {
+    pane.innerHTML = `<div class="row"><input id="ping-addr" placeholder="例如 8.8.8.8 或 www.baidu.com" style="width:320px">
+      <button class="primary" onclick="doPing()">Ping</button><span class="help">由 ET2200 發出 Ping 並回傳結果。</span></div>
+      <pre class="out" id="ping-out">尚未測試</pre>`;
+  }
+}
+async function saveNetBase() {
+  const dns0 = $("net-dns0").value.trim(), dns1 = $("net-dns1").value.trim();
+  if (!ipOk(dns0)) { alert("主 DNS 格式錯誤"); return; }
+  if (dns1 && !ipOk(dns1)) { alert("備 DNS 格式錯誤"); return; }
+  await setCfg("/netInfo", {prio: Number($("net-prio").value), dns0, dns1}, "網路基礎設定已儲存");
+}
+async function saveEth() {
+  const e = JSON.parse(JSON.stringify(CFG.eth || {}));
+  const mode = Number($("eth-mode").value);
+  e.mode = mode;
+  if (mode === 1) {
+    const ip = $("eth-ip").value.trim(), mask = $("eth-mask").value.trim(), gw = $("eth-gw").value.trim();
+    if (!ipOk(ip) || !ipOk(mask) || !ipOk(gw)) { alert("靜態模式需填寫正確的 IP / 掩碼 / 閘道"); return; }
+    e.ip = ip; e.mask = mask; e.gw = gw;
+  }
+  await setCfg("/ethInfo", e, "乙太網設定已儲存");
+}
+async function saveWifi() {
+  const w = JSON.parse(JSON.stringify(CFG.wifi || {})); w.ap = w.ap || {}; w.sta = w.sta || {};
+  w.ap.enable = $("ap-en").checked; w.ap.ssid = $("ap-ssid").value; w.ap.passwd = $("ap-passwd").value;
+  w.ap.hidden = Number($("ap-hidden").value); w.ap.ip = $("ap-ip").value.trim(); w.ap.mask = $("ap-mask").value.trim();
+  if (w.ap.enable && (!ipOk(w.ap.ip) || !ipOk(w.ap.mask))) { alert("熱點 IP / 掩碼格式錯誤"); return; }
+  w.sta.enable = $("sta-en").checked; w.sta.ssid = $("sta-ssid").value; w.sta.passwd = $("sta-passwd").value;
+  w.sta.mode = Number($("sta-mode").value); w.sta.ip = $("sta-ip").value.trim(); w.sta.mask = $("sta-mask").value.trim(); w.sta.gw = $("sta-gw").value.trim();
+  if (w.sta.enable && w.sta.mode === 1 && (!ipOk(w.sta.ip) || !ipOk(w.sta.mask) || !ipOk(w.sta.gw))) { alert("WiFi 靜態模式需填寫正確的 IP / 掩碼 / 閘道"); return; }
+  await setCfg("/wifiInfo", w, "WiFi 設定已儲存");
+}
+async function doPing() {
+  const addr = $("ping-addr").value.trim();
+  $("ping-out").textContent = "Ping 中…";
+  try { const r = await api("api/et2200/ping", {method: "POST", body: JSON.stringify({addr})}); $("ping-out").textContent = r.result || "(空)"; }
+  catch (e) { $("ping-out").textContent = "錯誤: " + e.message; toast("Ping 失敗: " + e.message, true); }
+}
+
+/* ------------------------------ 串口 ------------------------------ */
+function uartSub(s) { UART_SUB = s; renderUart(); }
+function hbtDecode(hex) {
+  try {
+    hex = (hex || "").trim();
+    if (hex.length < 16 || hex.length % 2 || !/^[0-9a-fA-F]+$/.test(hex)) return "";
+    const b = []; for (let i = 0; i < hex.length; i += 2) b.push(parseInt(hex.substr(i, 2), 16));
+    return `從站 ${b[0]} ・ 功能碼 ${String(b[1]).padStart(2, "0")}H ・ 起始 ${(b[2] << 8) | b[3]} ・ 數量 ${(b[4] << 8) | b[5]}`;
+  } catch (e) { return ""; }
+}
+function renderUart() {
+  if (!CFG) return;
+  document.querySelectorAll("#uart-tabs button").forEach(b => b.classList.toggle("active", b.dataset.sub === UART_SUB));
+  const pane = $("uart-pane");
+  if (UART_SUB === "base") {
+    const u = CFG.uart || {};
+    pane.innerHTML = `<div class="formgrid">
+      <label class="f">波特率<select id="uart-baud"><option>2400</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
+      <label class="f">資料位<select id="uart-db">${opt(3, "8", u.dataBits ?? 3)}${opt(2, "7", u.dataBits ?? 3)}</select></label>
+      <label class="f">停止位<select id="uart-sb">${opt(1, "1", u.stopBits ?? 1)}${opt(3, "2", u.stopBits ?? 1)}</select></label>
+      <label class="f">校驗<select id="uart-par">${opt(0, "無校驗", u.parityBits ?? 0)}${opt(3, "奇校驗", u.parityBits ?? 0)}${opt(2, "偶校驗", u.parityBits ?? 0)}</select></label>
+      <label class="f">分幀間隔 (ms)<input id="uart-gap" type="number" min="50" max="1000" step="10" value="${esc(u.interframeGap ?? 50)}"></label>
+    </div><div class="row" style="margin-top:10px"><button class="primary" onclick="saveUartBase()">儲存</button></div>`;
+    $("uart-baud").value = String(u.baudrate ?? 9600);
+  } else {
+    const h = CFG.hbt || [];
+    let html = `<div class="help">最多 8 組串口心跳：按週期 (cyc 秒) 下發 pkg（HEX 的 Modbus 指令）到 RS485，並把感測器回覆上報。修改後「RS485 裝置」的起始位址學習會在下次刷新時更新。</div>
+      <table style="margin-top:8px"><thead><tr><th>#</th><th>啟用</th><th>週期 (s)</th><th>採集指令 (HEX)</th><th>解碼</th></tr></thead><tbody>`;
+    for (let i = 0; i < Math.max(8, h.length); i++) {
+      const e = h[i] || {enable: false, cyc: 10, pkg: ""};
+      html += `<tr><td>${i}</td><td><input type="checkbox" class="hbt-en" data-i="${i}" ${e.enable ? "checked" : ""}></td>
+        <td><input type="number" class="hbt-cyc" data-i="${i}" min="1" value="${esc(e.cyc ?? 1)}" style="width:70px"></td>
+        <td><input class="hbt-pkg mono" data-i="${i}" value="${esc(e.pkg || "")}" style="width:260px" placeholder="例：02040000000271F8"></td>
+        <td class="small muted hbt-dec" data-i="${i}">${esc(hbtDecode(e.pkg))}</td></tr>`;
+    }
+    html += `</tbody></table><div class="row" style="margin-top:10px"><button class="primary" onclick="saveUartHbt()">儲存全部心跳設定</button></div>`;
+    pane.innerHTML = html;
+    h.forEach((e, i) => { const el = document.querySelector(`.hbt-pkg[data-i="${i}"]`); if (el) el.addEventListener("input", () => { const t = document.querySelector(`.hbt-dec[data-i="${i}"]`); if (t) t.textContent = hbtDecode(el.value); }); });
+  }
+}
+async function saveUartBase() {
+  const u = CFG.uart || {};
+  const data = {baudrate: Number($("uart-baud").value), dataBits: Number($("uart-db").value), stopBits: Number($("uart-sb").value),
+    parityBits: Number($("uart-par").value), interframeGap: Number($("uart-gap").value)};
+  if (!(data.interframeGap >= 50 && data.interframeGap <= 1000)) { alert("分幀間隔需 50~1000 ms"); return; }
+  await setCfg("/uartInfo/base", data, "串口基礎設定已儲存");
+}
+async function saveUartHbt() {
+  const h = CFG.hbt || []; const out = [];
+  for (let i = 0; i < 8; i++) {
+    const en = document.querySelector(`.hbt-en[data-i="${i}"]`);
+    const cyc = document.querySelector(`.hbt-cyc[data-i="${i}"]`);
+    const pkg = document.querySelector(`.hbt-pkg[data-i="${i}"]`);
+    const p = (pkg ? pkg.value : "").trim().toUpperCase();
+    if (p && (!/^[0-9a-fA-F]+$/.test(p) || p.length % 2)) { alert(`心跳 #${i} 的內容必須是偶數長度的十六進位 HEX`); return; }
+    out.push(Object.assign({}, h[i] || {}, {enable: en ? en.checked : false, cyc: Number(cyc ? cyc.value : 1), pkg: p}));
+  }
+  await setCfg("/uartInfo/hbt", out, "串口心跳設定已儲存");
+}
+
+/* ------------------------------- IO ------------------------------- */
+function ioSub(s) { IO_SUB = s; renderIO(); }
+function renderIO() {
+  if (!CFG) return;
+  document.querySelectorAll("#io-tabs button").forEach(b => b.classList.toggle("active", b.dataset.sub === IO_SUB));
+  const io = IO_SUB, pane = $("io-pane"), b = CFG[io] || {}, objs = CFG[io + "_objects"] || [];
+  const label = {di: "DI 數位輸入", do: "DO 數位輸出", ai: "AI 類比輸入", ao: "AO 類比輸出"}[io];
+  let html = `<h3 style="margin:4px 0 8px;font-size:14px">${label} ・ 通道數 ${b.num ?? objs.length ?? 0}</h3>`;
+  html += `<fieldset><legend>基礎設定</legend><div class="formgrid">
+    ${io === "do" ? `<label class="f">斷電/重啟後保持輸出（rst_enable）<input type="checkbox" id="io-rst" ${b.rst_enable ? "checked" : ""}></label>` : ""}
+    <label class="f">主動上報<select id="io-rpt-en">${opt("true", "啟用", String(b.rpt_enable === true))}${opt("false", "停用", String(b.rpt_enable === true))}</select></label>
+    <label class="f">上報週期 (s)<input id="io-rpt-cyc" type="number" min="1" value="${esc(b.rpt_cyc ?? 60)}"></label>
+    <label class="f">上報協議<select id="io-rpt-type">${opt(0, "MODBUS RTU", b.rpt_type ?? 0)}${opt(1, "MODBUS TCP", b.rpt_type ?? 0)}${opt(2, "JSON", b.rpt_type ?? 0)}</select></label>
+    <label class="f">上報方向<select id="io-rpt-dir">${opt(0, "北向（網路）", b.rpt_direction ?? 0)}${opt(1, "南向（串口）", b.rpt_direction ?? 0)}${opt(2, "雙向", b.rpt_direction ?? 0)}</select></label>
+  </div></fieldset>`;
+  html += `<fieldset><legend>物件 / 通道（${objs.length}）</legend>`;
+  if (!objs.length) {
+    html += `<div class="help">ET2200 回報此類 IO 的通道數為 0（本機未接 ET1010 / ET1020 等擴充模組，或此機型沒有此通道）。接上擴充模組後按「重新讀取」即會出現可編輯的通道。</div>`;
+  } else if (io === "di") {
+    const keys = Object.keys(objs[0] || {});
+    html += `<table><thead><tr><th>#</th>${keys.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>` +
+      objs.map((o, i) => `<tr><td>${i}</td>${keys.map(k => `<td>${esc(typeof o[k] === "object" ? JSON.stringify(o[k]) : o[k])}</td>`).join("")}</tr>`).join("") + `</tbody></table>`;
+  } else if (io === "do") {
+    html += `<table><thead><tr><th>#</th><th>保持時間 hold_time (s)</th><th>翻轉時間 turn_time (s)</th><th>目前狀態</th><th>操作</th></tr></thead><tbody>` +
+      objs.map((o, i) => `<tr><td>${i}</td><td><input type="number" id="do-ht-${i}" value="${esc(o.hold_time ?? 0)}" style="width:70px"></td><td><input type="number" id="do-tt-${i}" value="${esc(o.turn_time ?? 0)}" style="width:70px"></td><td>${o.value ? "ON" : "OFF"}</td><td><button class="ghost" onclick="saveDoObj(${i})">儲存時間</button> <button class="ghost" onclick="toggleDo(${i})">切換為 ${o.value ? "OFF" : "ON"}</button></td></tr>`).join("") + `</tbody></table>`;
+  } else if (io === "ai") {
+    html += `<table><thead><tr><th>#</th><th>value (mA)</th><th>Threshold min</th><th>Threshold max</th><th>閾值規則</th><th></th></tr></thead><tbody>` +
+      objs.map((o, i) => `<tr><td>${i}</td><td>${esc(o.value ?? "")}</td><td><input type="number" id="ai-min-${i}" value="${esc(o.min ?? 0)}" style="width:70px"></td><td><input type="number" id="ai-max-${i}" value="${esc(o.max ?? 0)}" style="width:70px"></td><td><select id="ai-rule-${i}">${opt(0, "閾值範圍內", o.rule ?? 0)}${opt(1, "閾值範圍外", o.rule ?? 0)}</select></td><td><button class="ghost" onclick="saveAiObj(${i})">儲存</button></td></tr>`).join("") + `</tbody></table>`;
+  } else if (io === "ao") {
+    html += `<table><thead><tr><th>#</th><th>value</th><th>設定輸出值</th><th></th></tr></thead><tbody>` +
+      objs.map((o, i) => `<tr><td>${i}</td><td>${esc(o.value ?? "")}</td><td><input type="number" id="ao-val-${i}" value="${esc(o.value ?? 0)}" style="width:90px"></td><td><button class="ghost" onclick="saveAoObj(${i})">設定輸出</button></td></tr>`).join("") + `</tbody></table>`;
+  }
+  html += `</fieldset>`;
+  pane.innerHTML = html;
+}
+async function saveIoBase() {
+  const b = Object.assign({}, CFG[IO_SUB] || {}, {
+    rpt_enable: $("io-rpt-en").value === "true", rpt_cyc: Number($("io-rpt-cyc").value),
+    rpt_type: Number($("io-rpt-type").value), rpt_direction: Number($("io-rpt-dir").value),
+  });
+  if (IO_SUB === "do") b.rst_enable = $("io-rst").checked;
+  await setCfg(`/${IO_SUB}Info/base`, b, "IO 基礎設定已儲存");
+}
+async function saveDoObj(i) { await setCfg("/doInfo/object/" + i, {hold_time: Number($(`do-ht-${i}`).value), turn_time: Number($(`do-tt-${i}`).value)}, "DO 時間已儲存"); }
+async function toggleDo(i) { const o = (CFG[IO_SUB + "_objects"] || [])[i] || {}; await setCfg("/doInfo/object/" + i, {value: o.value ? 0 : 1}, "DO 狀態已切換"); }
+async function saveAiObj(i) { await setCfg("/aiInfo/object/" + i, {min: Number($(`ai-min-${i}`).value), max: Number($(`ai-max-${i}`).value), rule: Number($(`ai-rule-${i}`).value)}, "AI 閾值已儲存"); }
+async function saveAoObj(i) { await setCfg("/aoInfo/object/" + i, {value: Number($(`ao-val-${i}`).value)}, "AO 輸出已設定"); }
+
+/* ----------------------------- 網路連線 ----------------------------- */
+function sockSub(i) { SOCK_IDX = i; renderSockets(); }
+function renderSockets() {
+  if (!CFG) return;
+  document.querySelectorAll("#sock-tabs button").forEach(b => b.classList.toggle("active", Number(b.dataset.sub) === SOCK_IDX));
+  const pane = $("sock-pane");
+  const s = (CFG.sockets || []).find(x => x.index === SOCK_IDX) || null;
+  if (!s) { pane.innerHTML = '<div class="muted">沒有此出口資料</div>'; return; }
+  const reg = s.reg || {}, hbt = s.hbt || {}, m = s.mqtt || {};
+  pane.innerHTML = `
+    <div class="row"><span class="pill ${s.status ? "ok" : "bad"}">${s.status ? "已連線" : "未連線"}</span><span class="muted small">狀態由 ET2200 回報</span></div>
+    <div class="formgrid" style="margin-top:8px">
+      <label class="f">類型<select id="sk-type">${opt(0, "停用", s.type ?? 0)}${opt(1, "TCP", s.type ?? 0)}${opt(2, "UDP", s.type ?? 0)}${opt(3, "MQTT", s.type ?? 0)}</select></label>
+      <label class="f">Server 位址（IP 或域名，≤128）<input id="sk-addr" maxlength="128" value="${esc(s.addr || "")}"></label>
+      <label class="f">端口<input id="sk-port" type="number" min="1" max="65535" value="${esc(s.port ?? 1)}"></label>
+    </div>
+    <fieldset><legend>註冊包（TCP / UDP）</legend><div class="formgrid">
+      <label class="f">類型<select id="sk-regtype">${opt(0, "停用", reg.type ?? 0)}${opt(1, "ID", reg.type ?? 0)}${opt(2, "自訂", reg.type ?? 0)}</select></label>
+      <label class="f">模式<select id="sk-regmode">${opt(0, "連線時發送", reg.mode ?? 0)}${opt(1, "發送資料時攜帶", reg.mode ?? 0)}</select></label>
+      <label class="f">自訂內容（≤128）<input id="sk-regpkg" maxlength="128" value="${esc(reg.pkg || "")}"></label>
+    </div></fieldset>
+    <fieldset><legend>心跳包（TCP / UDP）</legend><div class="formgrid">
+      <label class="f">啟用<input type="checkbox" id="sk-hbten" ${hbt.enable ? "checked" : ""}></label>
+      <label class="f">週期 (s)<input id="sk-hbtcyc" type="number" min="1" max="65535" value="${esc(hbt.cyc ?? 30)}"></label>
+      <label class="f">內容（≤128）<input id="sk-hbtpkg" maxlength="128" class="mono" value="${esc(hbt.pkg || "")}"></label>
+    </div></fieldset>
+    <fieldset><legend>MQTT 設定（類型＝MQTT）</legend><div class="formgrid">
+      <label class="f">Client ID<input id="sk-mqc" maxlength="128" value="${esc(m.clientId || "")}"></label>
+      <label class="f">用戶名<input id="sk-mqu" maxlength="128" value="${esc(m.user || "")}"></label>
+      <label class="f">密碼（已隱藏）<input type="password" id="sk-mqp" autocomplete="new-password" maxlength="128" value="${esc(m.passwd || "")}" placeholder="未設定"></label>
+      <label class="f">Clean Session<select id="sk-mqclean">${opt(0, "否", m.clean ?? 0)}${opt(1, "是", m.clean ?? 0)}</select></label>
+      <label class="f">KeepAlive (s)<input id="sk-mqka" type="number" min="0" max="65535" value="${esc(m.keepAlive ?? 60)}"></label>
+      <label class="f">訂閱 Topic 0<input id="sk-mqsub0" maxlength="128" value="${esc(m.sub0 || "")}"></label>
+      <label class="f">訂閱 Topic 1<input id="sk-mqsub1" maxlength="128" value="${esc(m.sub1 || "")}"></label>
+      <label class="f">發佈 Topic 0<input id="sk-mqpub0" maxlength="128" value="${esc(m.pub0 || "")}"></label>
+      <label class="f">發佈 Topic 1<input id="sk-mqpub1" maxlength="128" value="${esc(m.pub1 || "")}"></label>
+    </div></fieldset>
+    <div class="row"><button class="primary" onclick="saveSock()">儲存出口 ${SOCK_IDX} 設定</button>
+      <span class="help">儲存後 ET2200 會套用設定並重新連線。<br>
+      密碼欄位已隱藏：保持原有圓點（********）不變＝不修改密碼；直接輸入新值＝變更密碼。</span></div>`;
+  const g = (CFG.groups || []).find(x => x.index === SOCK_IDX);
+  if (g) {
+    pane.innerHTML += `<fieldset style="margin-top:12px"><legend>群組配置（唯讀）</legend><div class="kv small">
+      <div>類型</div><div>${esc(["停用", "TCP", "UDP", "MQTT"][g.type] ?? g.type)} / 狀態 ${g.status ? "連線" : "離線"}</div>
+      <div>位址</div><div class="mono">${esc(g.addr || "")}:${esc(g.port ?? "")}</div>
+      <div>Client ID</div><div class="mono">${esc((g.mqtt || {}).clientId || "")}</div>
+      <div>用戶</div><div class="mono">${esc((g.mqtt || {}).user || "")}</div>
+      <div>Pub 0/1</div><div class="mono">${esc((g.mqtt || {}).pub0 || "")} / ${esc((g.mqtt || {}).pub1 || "")}</div>
+    </div></fieldset>`;
+  }
+}
+async function saveSock() {
+  const s = (CFG.sockets || []).find(x => x.index === SOCK_IDX); if (!s) return;
+  const data = JSON.parse(JSON.stringify(s)); delete data.index;
+  data.type = Number($("sk-type").value); data.addr = $("sk-addr").value.trim(); data.port = Number($("sk-port").value);
+  data.reg = {type: Number($("sk-regtype").value), mode: Number($("sk-regmode").value), pkg: $("sk-regpkg").value};
+  data.hbt = {enable: $("sk-hbten").checked, cyc: Number($("sk-hbtcyc").value), pkg: $("sk-hbtpkg").value};
+  data.mqtt = {clientId: $("sk-mqc").value, user: $("sk-mqu").value, passwd: $("sk-mqp").value, clean: Number($("sk-mqclean").value),
+    keepAlive: Number($("sk-mqka").value), sub0: $("sk-mqsub0").value, sub1: $("sk-mqsub1").value, pub0: $("sk-mqpub0").value, pub1: $("sk-mqpub1").value};
+  if (!(data.port >= 1 && data.port <= 65535)) { alert("端口需 1~65535"); return; }
+  await setCfg("/socketInfo/" + SOCK_IDX, data, "出口 " + SOCK_IDX + " 設定已儲存");
+}
+
+/* ----------------------------- IO 邏輯 ----------------------------- */
+function renderLogic() {
+  if (!CFG) return;
+  const pane = $("logic-pane"); const arr = CFG.logic || [];
+  const modes = [[0, "停用"], [1, "正向跟隨"], [2, "反向跟隨"], [3, "模擬量跟隨"], [4, "大於等於 (≥)"], [5, "小於等於 (≤)"]];
+  const acts = [[0, "斷開"], [1, "閉合"], [2, "翻轉"]];
+  let html = `<div class="help">8 組 IO 邏輯；遠端位址 00H 表示本地跟隨，01H–FEH 表示跟隨遠端裝置；輸入寄存器 / 輸出寄存器 0–7；比較閾值與預設輸出 0–25000。</div>
+    <div style="overflow:auto"><table class="regtable"><thead><tr><th>#</th><th>模式</th><th>遠端位址</th><th>輸入寄存器</th><th>輸出類型</th><th>輸出寄存器</th><th>比較閾值</th><th>DO 動作</th><th>逾時 (s)</th><th>預設輸出</th></tr></thead><tbody>`;
+  for (let i = 0; i < 8; i++) {
+    const r = arr[i] || {mode: 0, addr: 0, inReg: 0, outType: 0, outReg: 0, thr: 0, action: 0, outTime: 0, outThr: 0};
+    html += `<tr><td>${i}</td>
+      <td><select id="lg-mode-${i}">${modes.map(([v, l]) => opt(v, l, r.mode ?? 0)).join("")}</select></td>
+      <td><input id="lg-addr-${i}" type="number" min="0" max="255" value="${esc(r.addr ?? 0)}" style="width:64px"></td>
+      <td><input id="lg-in-${i}" type="number" min="0" max="7" value="${esc(r.inReg ?? 0)}" style="width:56px"></td>
+      <td><select id="lg-outtype-${i}">${opt(0, "DO", r.outType ?? 0)}${opt(4, "AO", r.outType ?? 0)}</select></td>
+      <td><input id="lg-outreg-${i}" type="number" min="0" max="7" value="${esc(r.outReg ?? 0)}" style="width:56px"></td>
+      <td><input id="lg-thr-${i}" type="number" min="0" max="25000" value="${esc(r.thr ?? 0)}" style="width:80px"></td>
+      <td><select id="lg-action-${i}">${acts.map(([v, l]) => opt(v, l, r.action ?? 0)).join("")}</select></td>
+      <td><input id="lg-outtime-${i}" type="number" min="0" max="65535" value="${esc(r.outTime ?? 0)}" style="width:80px"></td>
+      <td><input id="lg-outthr-${i}" type="number" min="0" max="25000" value="${esc(r.outThr ?? 0)}" style="width:80px"></td></tr>`;
+  }
+  html += `</tbody></table></div><div class="row" style="margin-top:10px"><button class="primary" onclick="saveLogic()">儲存全部 8 組 IO 邏輯</button></div>`;
+  pane.innerHTML = html;
+}
+async function saveLogic() {
+  const arr = CFG.logic || []; const out = [];
+  for (let i = 0; i < 8; i++) {
+    const r = Object.assign({}, arr[i] || {});
+    r.mode = Number($(`lg-mode-${i}`).value); r.addr = Number($(`lg-addr-${i}`).value); r.inReg = Number($(`lg-in-${i}`).value);
+    r.outType = Number($(`lg-outtype-${i}`).value); r.outReg = Number($(`lg-outreg-${i}`).value); r.thr = Number($(`lg-thr-${i}`).value);
+    r.action = Number($(`lg-action-${i}`).value); r.outTime = Number($(`lg-outtime-${i}`).value); r.outThr = Number($(`lg-outthr-${i}`).value);
+    out.push(r);
+  }
+  await setCfg("/logicInfo", out, "IO 邏輯已儲存");
+}
+
+/* ------------------------------- 系統 ------------------------------- */
+function renderSys() {
+  if (!CFG) return;
+  const d = CFG.dev || {};
+  $("sys-info").innerHTML = [["型號", d.model], ["SN", d.sn], ["韌體版本", d.ver], ["Modbus 位址", d.addr]]
+    .map(r => `<div>${r[0]}</div><div class="mono">${esc(r[1] ?? "")}</div>`).join("");
+}
+async function uploadFirmware() {
+  const f = $("sys-fw-file").files[0];
+  if (!f) { alert("請先選擇 .bin 韌體檔"); return; }
+  if (!f.name.toLowerCase().endsWith(".bin")) { alert("只接受 .bin 韌體檔"); return; }
+  if (f.size > 4 * 1024 * 1024) { alert("韌體檔超過 4 MB"); return; }
+  if (!confirm("確定將 " + f.name + " 上傳到 ET2200？上傳完成後仍需重啟系統才會套用。")) return;
+  const fd = new FormData(); fd.append("file", f);
+  $("sys-fw-out").textContent = "上傳中…";
+  try {
+    const r = await fetch("api/et2200/upgrade", {method: "POST", body: fd});
+    const j = await r.json();
+    if (!r.ok || j.ok === false) throw new Error(j.error || ("HTTP " + r.status));
+    $("sys-fw-out").textContent = "上傳成功: " + (j.message || "OK");
+    toast("韌體上傳成功，請重啟 ET2200 套用");
+  } catch (e) { $("sys-fw-out").textContent = "上傳失敗: " + e.message; toast("韌體上傳失敗: " + e.message, true); }
+}
+async function changePasswd() {
+  const p = $("sys-newpass").value, p2 = $("sys-newpass2").value;
+  if (p.length < 6 || p.length > 32) { alert("密碼長度需 6~32 字元"); return; }
+  if (p !== p2) { alert("兩次輸入的密碼不一致"); return; }
+  if (!confirm("確定變更 ET2200 登入密碼？變更後請同步修改 add-on 配置的 et2200_password。")) return;
+  const ok = await setCfg("/devInfo/passwd", p, "ET2200 密碼已變更");
+  if (ok) {
+    $("sys-newpass").value = ""; $("sys-newpass2").value = "";
+    alert("ET2200 密碼已變更。請到 add-on『設定 → 配置』把 et2200_password 改成新密碼（本次連線已在記憶體使用新密碼）。");
+  }
+}
+async function etCmd(n) {
+  const msg = n === 1 ? "確定要重啟 ET2200 嗎？" : "確定要恢復 ET2200 出廠設定嗎？所有設定（含網路）會被清除！";
+  if (!confirm(msg)) return;
+  try { await api("api/et2200/cmd", {method: "POST", body: JSON.stringify({cmd: n})}); toast(n === 1 ? "重啟指令已送出" : "恢復出廠指令已送出"); }
+  catch (e) { toast("失敗: " + e.message, true); }
+}
+
+
+function fillMqttForm(force) {
+  if (!STATUS || (window._mqttDirty && !force)) return;
+  const st = STATUS.settings || {}, ex = STATUS.extra_mqtt || {}, poll = STATUS.local_poll || {};
+  $("mq-en").value = st.mqtt_client_enabled ? "true" : "false";
+  $("mq-host").value = st.mqtt_client_host || "";
+  $("mq-port").value = (st.mqtt_client_port === undefined ? 1883 : st.mqtt_client_port);
+  $("mq-user").value = st.mqtt_client_username || "";
+  $("mq-pass").value = st.mqtt_client_password || "";
+  $("mq-cid").value = st.mqtt_client_client_id || "";
+  $("mq-topics").value = st.mqtt_topics || "";
+  let msg = !ex.enabled ? "已停用（不使用 MQTT，也不自動搜尋）" : (ex.connected ? "已連線 " + ex.host + ":" + ex.port : "啟用中，尚未連線 " + (ex.last_error || ""));
+  msg += " ・ 本機輪詢 " + (poll.enabled ? "啟用（" + poll.count + " 台裝置各自設定秒數）" : "未啟用");
+  if (poll.stats && poll.stats.sent) msg += " ・ 已送出 " + poll.stats.sent + " 次";
+  $("mq-status").textContent = msg;
+}
+async function reloadMqttForm() { await loadAll(); window._mqttDirty = false; fillMqttForm(true); }
+async function saveMqttSettings() {
+  const body = {
+    mqtt_client_enabled: $("mq-en").value === "true", mqtt_client_host: $("mq-host").value.trim(), mqtt_client_port: Number($("mq-port").value),
+    mqtt_client_username: $("mq-user").value, mqtt_client_password: $("mq-pass").value, mqtt_client_client_id: $("mq-cid").value.trim(),
+    mqtt_topics: $("mq-topics").value,
+  };
+  try { await api("api/settings", {method: "POST", body: JSON.stringify(body)}); toast("MQTT 設定已儲存"); window._mqttDirty = false; await loadAll(); fillMqttForm(true); }
+  catch (e) { toast(e.message, true); }
+}
+</script>
+</body>
+</html>

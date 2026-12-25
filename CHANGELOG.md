@@ -1,0 +1,42 @@
+# Changelog
+
+## 1.0.0 — 2026-12-25
+
+First public **V1.0** release. (New repository, new history.)
+
+### ET2200 web configuration port
+- Network / Ethernet / Wi-Fi / UART / serial heartbeat / IO / Sockets / IO logic / System pages.
+- Firmware upload, device password change, reboot ET2200, factory reset and **Restart add-on**.
+- The add-on reads the ET2200 socket configuration for pub / sub topics but never modifies it.
+
+### RS485 registers and MQTT
+- Multiple RS485 devices with custom register maps: function codes 01–04, all supported data
+  types, scale / offset / precision / unit / device_class / state_class / word order / sign mode.
+- Start-address candidates (device start address → heartbeat-learned → smallest register
+  address → 0), so unsolicited data and heartbeat-off setups decode.
+- One configurable **MQTT client** (enable Yes/No, host, port, username, password, Client ID,
+  subscribe topics). **No means no MQTT connection**; automatic Supervisor/local HA MQTT
+  discovery was removed.
+- Publishes Home Assistant MQTT Discovery and sensor state values through that client.
+- Optional built-in TCP (19000/tcp) and UDP (19001/udp) RTU receivers with CRC resync.
+
+### Per-device local polling
+- Local polling switch, poll interval (1–3600 s) and polled register keys are configured
+  **inside each RS485 device**.
+- The add-on builds Modbus RTU read requests and publishes them to the ET2200 MQTT **sub**
+  topic; replies on the pub topics are decoded. No ET2200 serial heartbeat is needed.
+- Requires at least one enabled ET2200 Socket as the physical RS485 data outlet.
+
+### Device views and data tools
+- Scrolling **Latest register data (auto-scroll)** window beside each device; newest data is
+  placed **at the bottom** (last 30 entries).
+- Expand/collapse button for recent raw frames; state persists over the 4 s refresh.
+- Expand/collapse state of the register table persists over the 4 s refresh.
+- **Clear** button at the far right of the tab bar clears received-frame counters, decode
+  counters, recent frames, live values and per-device register history.
+- **Commissioning** page: selecting a device fills its slave ID (HEX) plus a space; HEX is
+  validated, station added/deduplicated and CRC appended automatically; the send/response
+  window only shows replies received after pressing Send.
+
+### UI
+- Dark / light theme toggle and language selector (繁體中文 / 简体中文 / English) at the top right.
