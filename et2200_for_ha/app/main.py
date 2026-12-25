@@ -721,7 +721,8 @@ class Addon:
     def status(self) -> dict[str, Any]:
         devices = self.devices()
         regs = sum(len([r for r in d.get("registers", []) if r.get("enabled", True)]) for d in devices if d.get("enabled", True))
-        settings_out = {k: v for k, v in self.settings().items()}
+        s = self.settings()
+        settings_out = {k: v for k, v in s.items()}
         return {
             "version": VERSION,
             "uptime": int(time.time() - self.started),
