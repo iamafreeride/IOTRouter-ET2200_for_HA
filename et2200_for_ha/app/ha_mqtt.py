@@ -38,10 +38,6 @@ class HAMqttBridge:
         self._sess: Any = None
         self._stopped = False
         self._msg_id = 0
-        self.events = 0
-        self.last_event_topic: str | None = None
-        self.last_result: Any = None
-        self.stage = "idle"
 
     # ------------------------------------------------------------------
     def start(self, *_args: Any, **_kwargs: Any) -> None:
@@ -86,7 +82,6 @@ class HAMqttBridge:
                     self.connected = False
                     await asyncio.sleep(5)
                     continue
-                self.stage = "connecting"
                 async with aiohttp.ClientSession() as sess:
                     self._sess = sess
                     async with sess.ws_connect("ws://supervisor/core/websocket", heartbeat=30) as ws:
@@ -104,38 +99,28 @@ class HAMqttBridge:
                         elif data.get("type") != "auth_ok":
                             raise RuntimeError("HA websocket: unexpected message %s" % data.get("type"))
                         self.connected = True
-                        self.stage = "auth_ok"
                         self.last_error = None
-                        await ws.send_json({"id": 900, "type": "get_config"})
-                        self._msg_id = 900
+                        self._msg_id = 0
                         await self._subscribe_all(ws)
-                        self._msg_id = 999
-                        await ws.send_json({"id": 999, "type": "get_config"})
-                        self.stage = "subscribed"
                         try:
                             self.on_status(True)
                         except Exception:  # noqa: BLE001
                             pass
                         self.publish(self.availability_topic, "online", retain=True)
-                        self.stage = "loop"
                         while True:
                             msg = await ws.receive()
                             if msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING, aiohttp.WSMsgType.CLOSED):
                                 break
-                            self.stage = "msg:" + str(msg.type)
                             if msg.type == aiohttp.WSMsgType.TEXT:
                                 try:
                                     data = json.loads(msg.data)
                                 except Exception:  # noqa: BLE001
                                     continue
-                                self.stage = "json:" + str(data.get("type"))
                                 if data.get("type") == "event":
                                     ev = data.get("event") or {}
                                     topic = ev.get("topic")
                                     if topic is None:
                                         continue
-                                    self.events += 1
-                                    self.last_event_topic = str(topic)
                                     payload = ev.get("payload")
                                     if isinstance(payload, str):
                                         raw = payload.encode("utf-8")
@@ -148,9 +133,6 @@ class HAMqttBridge:
                                     except Exception as err:  # noqa: BLE001
                                         _LOGGER.warning("on_frame failed: %s", err)
                                 elif data.get("type") == "result":
-                                    self.last_result = {k: data.get(k) for k in ("id", "success", "error", "code")}
-                                    if data.get("id") == 999:
-                                        await self._subscribe_all(ws)
                                     if not data.get("success", True):
                                         self.last_error = str(data.get("error") or data.get("code") or "subscribe failed")
                             elif msg.type == aiohttp.WSMsgType.ERROR:
@@ -159,7 +141,6 @@ class HAMqttBridge:
                 raise
             except Exception as err:  # noqa: BLE001
                 self.last_error = str(err)
-                self.stage = "error: " + str(err)
                 _LOGGER.warning("HA MQTT link unavailable: %s", err)
             finally:
                 self.connected = False
