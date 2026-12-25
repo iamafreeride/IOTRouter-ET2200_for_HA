@@ -106,8 +106,8 @@ class HAMqttBridge:
                         self.connected = True
                         self.stage = "auth_ok"
                         self.last_error = None
-                        self._msg_id = 0
                         await ws.send_json({"id": 900, "type": "get_config"})
+                        self._msg_id = 900
                         await self._subscribe_all(ws)
                         self.stage = "subscribed"
                         try:
