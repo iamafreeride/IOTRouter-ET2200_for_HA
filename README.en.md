@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.0.3 (V1.03) (English)
+# IOTRouter ET2200 for Home Assistant — V1.0.4 (V1.04) (English)
 
 [繁體中文](README.zh-TW.md) ｜ [Language index](README.md)
 
@@ -34,13 +34,11 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
 
 ### Receive paths
 
-1. **Automatic MQTT connection (v0.4.0 entity publishing method)**
-   - At start-up the add-on asks the Supervisor for the HA Mosquitto broker (the `services/mqtt`
-     API; add-on MQTT options are only a fallback), subscribes to the ET2200 pub topics
-     (default `ET2200/+/+/pub/#`, editable in **Settings → Discovery settings**) and publishes
-     Home Assistant Discovery + sensor state values.
-   - **No local MQTT host/credentials need to be configured in the web UI.**
-   - The ET2200 MQTT socket must point to the **HA Mosquitto broker**.
+1. **MQTT connection (configured on the MQTT tab; two modes, only one runs)**
+   - **Auto-search Supervisor MQTT**: get the HA Mosquitto broker details from the Supervisor `services/mqtt` API.
+   - **Manual settings**: enter Broker host, port, username, password and Client ID.
+   - Both modes share the ET2200 subscribe topics (default `ET2200/+/+/pub/#`). The add-on is an MQTT client: it subscribes to the ET2200 pub topics and publishes Home Assistant Discovery + sensor state values.
+   - The ET2200 MQTT socket must point to whichever broker is currently active.
 2. **Built-in TCP / UDP receiver** (optional)
    - Toggle on the Settings tab; defaults: TCP `19000/tcp`, UDP `19001/udp`.
    - Handles fragmented / coalesced TCP, CRC resync and ASCII-HEX datagrams as fallback.
@@ -104,19 +102,17 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
 | `et2200_host` | ET2200 IP (e.g. `192.168.11.106`) |
 | `et2200_username` | ET2200 web login user |
 | `et2200_password` | ET2200 web login password |
-| `discovery_prefix` | Home Assistant MQTT Discovery prefix, default `homeassistant` |
-| `node_prefix` | State topic prefix, default `et2200_for_ha` |
 
-TCP/UDP receivers and per-device polling are configured in the add-on web UI; the MQTT broker is
-supplied automatically by the Supervisor and needs no web configuration. No site-specific credentials are stored in the repository.
+All other settings (MQTT host/port/credentials, Discovery prefix, Node prefix, TCP/UDP receivers)
+are configured only in the add-on web UI, not in the add-on Configuration. No site-specific credentials are stored in the repository.
 
 ### Network ports
 
 | Port | Purpose |
 |---|---|
 | `8099/tcp` | add-on web UI (ingress; optional host mapping `18099`) |
-| `19000/tcp` | optional TCP RTU receiver |
-| `19001/udp` | optional UDP RTU receiver |
+
+TCP/UDP receiver switches and ports are configured only on the add-on's web Settings tab (no longer listed in the add-on Configuration / Network settings).
 
 ---
 
@@ -148,7 +144,7 @@ Dependencies: see `et2200_for_ha/app/requirements.txt`.
 ## UI controls
 
 - Right end of the tab bar: **Refresh** re-reads the ET2200 and all connection states; **Clear** clears received-frame/decode counters and register history.
-- Discovery prefix / Node prefix are synchronised with the add-on Configuration (YAML options): loaded from YAML at start-up and written back to add-on options when saved in the web UI.
+- Discovery prefix / Node prefix are configured in the web UI only (no longer in the add-on Configuration).
 
 ## License and icon
 

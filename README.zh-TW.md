@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.0.3（V1.03）（繁體中文）
+# IOTRouter ET2200 for Home Assistant — V1.0.4（V1.04）（繁體中文）
 
 [English](README.en.md) ｜ [語言索引](README.md)
 
@@ -31,12 +31,11 @@
 
 ### 接收路徑
 
-1. **自動 MQTT 連線（v0.4.0 發送實體資料的方式）**
-   - add-on 啟動時自動向 Supervisor 查詢 HA Mosquitto broker 的連線資訊（`services/mqtt`；
-     失敗才退回 add-on 的 MQTT 選項），訂閱 ET2200 的 pub 主題（預設 `ET2200/+/+/pub/#`，
-     可在「設定 → Discovery 設定」修改），並發佈 Home Assistant Discovery 與感測器狀態值。
-   - **不需要在網頁設定本機 MQTT 主機／帳密**。
-   - ET2200 的 MQTT Socket 要指向 **HA 的 Mosquitto broker**。
+1. **MQTT 連線（在「MQTT」分頁設定，兩種模式只啟動一種）**
+   - **自動搜尋 Supervisor MQTT**：向 Supervisor `services/mqtt` 取得 HA Mosquitto broker 的連線資訊。
+   - **手動設定**：自行填寫 Broker 主機、埠、用戶名、密碼、Client ID。
+   - 兩種模式共用「訂閱的 ET2200 主題」（預設 `ET2200/+/+/pub/#`）；add-on 以 MQTT client 身分訂閱 ET2200 的 pub 主題，並發佈 Home Assistant Discovery 與感測器狀態值。
+   - ET2200 的 MQTT Socket 要指向目前啟動的那個 broker。
 2. **內建 TCP / UDP 接收**（選用）
    - 可於「設定」分頁開關；預設 TCP `19000/tcp`、UDP `19001/udp`。
    - 支援分段／黏包 TCP、CRC 重同步、ASCII HEX 封包後備。
@@ -97,19 +96,16 @@
 | `et2200_host` | ET2200 的 IP（例：`192.168.11.106`）|
 | `et2200_username` | ET2200 Web 登入帳號 |
 | `et2200_password` | ET2200 Web 登入密碼 |
-| `discovery_prefix` | Home Assistant MQTT Discovery 前綴，預設 `homeassistant` |
-| `node_prefix` | 狀態 topic 前綴，預設 `et2200_for_ha` |
 
-TCP／UDP 接收與每台裝置的輪詢設定在 add-on 網頁內配置；MQTT 主機由 Supervisor 自動提供，
-不需在網頁設定。儲存庫不包含站點特定的帳密。
+其他設定（MQTT 主機／埠／帳密、Discovery prefix、Node prefix、TCP/UDP 接收）全部只在 add-on 網頁內設定，不在 add-on 的 Configuration。儲存庫不包含站點特定的帳密。
 
 ### 網路埠
 
 | 埠 | 用途 |
 |---|---|
 | `8099/tcp` | add-on 網頁（ingress；主機選擇性映射 `18099`）|
-| `19000/tcp` | 選用 TCP RTU 接收 |
-| `19001/udp` | 選用 UDP RTU 接收 |
+
+TCP／UDP 接收的開關與埠只在 add-on 網頁的「設定」分頁設定（不再列在 add-on 的 Configuration／Network 設定）。
 
 ---
 
@@ -140,7 +136,7 @@ python -m unittest discover -s tests
 ## 介面操作
 
 - 分頁列最右邊：**【重新整理】** 重新讀取 ET2200 與所有連線狀態；**【清除】** 清除接收幀、解碼次數與寄存器歷史資料。
-- 「設定 → Discovery 設定」的 Discovery prefix / Node prefix 與 add-on 的 Configuration（YAML options）雙向同步：啟動時由 YAML 帶入，網頁儲存時寫回 add-on options。
+- 「設定 → Discovery 設定」的 Discovery prefix / Node prefix 只在網頁設定（不再放到 add-on 的 Configuration）。
 
 ## 授權與圖標
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.4 — 2026-12-25
+- Restored the v1.0-style **MQTT web settings page**: choose **Auto-search Supervisor MQTT** or
+  **Manual broker settings**; exactly one connection is started.
+- Overview "MQTT / Home Assistant Discovery": shows only the active MQTT Broker connection data
+  (no version label, no duplicate broker rows).
+- Removed from add-on Configuration (YAML): mqtt_host, mqtt_port, mqtt_username, mqtt_password,
+  discovery_prefix, node_prefix, and the built-in TCP/UDP receiver port entries. All are
+  configured in the web UI only.
+
 ## 1.0.3 — 2026-12-25
 - **Reverted entity publishing to the v0.4.0 method**: restored the paho MQTT bridge and the
   automatic Supervisor MQTT discovery (`services/mqtt`, then add-on options fallback) that

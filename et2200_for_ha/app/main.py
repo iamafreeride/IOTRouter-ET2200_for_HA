@@ -40,7 +40,7 @@ from rtu import (
     crc_ok,
 )
 
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 LOG = logging.getLogger("et2200_for_ha")
 
 SUPPORTED_FUNCTIONS = (1, 2, 3, 4)
@@ -229,8 +229,14 @@ class Addon:
     def _load_config(self) -> dict[str, Any]:
         defaults = {
             "settings": {
-                "discovery_prefix": self.options.get("discovery_prefix") or "homeassistant",
-                "node_prefix": self.options.get("node_prefix") or "et2200_for_ha",
+                "discovery_prefix": "homeassistant",
+                "node_prefix": "et2200_for_ha",
+                "mqtt_mode": "auto",
+                "mqtt_client_host": "",
+                "mqtt_client_port": 1883,
+                "mqtt_client_username": "",
+                "mqtt_client_password": "",
+                "mqtt_client_client_id": "",
                 "mqtt_topics": "ET2200/+/+/pub/#, ET2200/+/+/pub/+",
                 "tcp_listen_enabled": True,
                 "tcp_listen_port": 19000,
@@ -246,16 +252,12 @@ class Addon:
                 for k in list(base.keys()):
                     if k.startswith("builtin_mqtt_"):
                         base.pop(k, None)
-                for k in list(base.keys()):
-                    if k.startswith("mqtt_client_") or k in ("local_poll_enabled", "local_poll_interval"):
-                        base.pop(k, None)
+                for k in ("mqtt_client_enabled", "local_poll_enabled", "local_poll_interval"):
+                    base.pop(k, None)
                 for k, v in defaults["settings"].items():
                     base.setdefault(k, v)
-                # Discovery prefix / Node prefix: add-on YAML options are the
-                # source of truth at start-up and are mirrored into the web settings.
-                for key in ("discovery_prefix", "node_prefix"):
-                    if str(self.options.get(key) or "").strip():
-                        base[key] = str(self.options.get(key)).strip()
+                if base.get("mqtt_mode") not in ("auto", "manual"):
+                    base["mqtt_mode"] = "auto"
                 devs = cfg.setdefault("devices", [])
                 for d in devs:
                     d.setdefault("local_poll", True)
@@ -303,11 +305,10 @@ class Addon:
         self._poll_task = asyncio.create_task(self._local_poll_loop())
 
     async def apply_services(self) -> None:
-        """(Re)start the automatic MQTT bridge (v0.4.0 style) + TCP/UDP listeners.
+        """Start exactly ONE MQTT bridge according to the web MQTT mode, plus TCP/UDP listeners.
 
-        The broker is discovered automatically: Supervisor `services/mqtt` first
-        (the HA Mosquitto broker), then the legacy add-on options fallback.
-        No local MQTT settings UI is involved.
+        mqtt_mode = "auto"   -> ask Supervisor services/mqtt for the HA Mosquitto broker
+        mqtt_mode = "manual" -> use the host/port/username/password entered in the web UI
         """
         s = self.settings()
         if self.extra_mqtt is not None:
@@ -315,22 +316,31 @@ class Addon:
             self.extra_mqtt = None
         self.extra_mqtt_status = {"connected": False, "last_error": None}
         host, port, username, password = await self.resolve_mqtt()
+        err = None if host else ("請在 MQTT 頁填寫 Broker 主機" if s.get("mqtt_mode") == "manual" else "找不到 Supervisor MQTT 服務")
         self.mqtt_status.update({"connected": False, "host": host, "port": port,
                                  "username": username, "topics": self.mqtt_topics(),
-                                 "last_error": None})
-        bridge = MQTTBridge(self._on_mqtt_frame, self._on_extra_mqtt_status)
-        self.extra_mqtt = bridge
-        bridge.start(host, port, username, password, self.mqtt_topics())
+                                 "last_error": err})
+        if host:
+            bridge = MQTTBridge(self._on_mqtt_frame, self._on_extra_mqtt_status)
+            self.extra_mqtt = bridge
+            bridge.start(host, port, username, password, self.mqtt_topics())
         await self.receivers.apply(bool(s.get("tcp_listen_enabled", True)),
                                     int(s.get("tcp_listen_port") or 19000),
                                     bool(s.get("udp_listen_enabled", True)),
                                     int(s.get("udp_listen_port") or 19001))
 
     async def resolve_mqtt(self) -> tuple[str, int, str, str]:
-        """v0.4.0 automatic MQTT broker discovery (Supervisor service first)."""
-        self.discovery_debug: dict[str, Any] = {}
+        """Resolve the ONE active MQTT broker: web manual settings OR Supervisor auto search."""
+        s = self.settings()
+        mode = "manual" if s.get("mqtt_mode") == "manual" else "auto"
+        self.discovery_debug = {"mode": mode}
+        if mode == "manual":
+            host = str(s.get("mqtt_client_host") or "").strip()
+            self.discovery_debug.update({"source": "manual", "host": host})
+            return (host, int(s.get("mqtt_client_port") or 1883),
+                    str(s.get("mqtt_client_username") or ""), str(s.get("mqtt_client_password") or ""))
         token = os.environ.get("SUPERVISOR_TOKEN") or ""
-        self.discovery_debug = {"source": "supervisor", "token_present": bool(token)}
+        self.discovery_debug.update({"source": "supervisor", "token_present": bool(token)})
         if token:
             try:
                 import aiohttp
@@ -357,34 +367,9 @@ class Addon:
             except Exception as err:  # noqa: BLE001
                 self.discovery_debug["error"] = str(err)
                 LOG.warning("supervisor mqtt service discovery failed: %s", err)
-        host = (self.options.get("mqtt_host") or "").strip()
-        if host:
-            self.discovery_debug["fallback"] = "options"
-            return (host, int(self.options.get("mqtt_port") or 1883),
-                    self.options.get("mqtt_username") or "", self.options.get("mqtt_password") or "")
         LOG.warning("supervisor mqtt discovery gave no broker; debug=%s", self.discovery_debug)
-        return "localhost", 1883, "", ""
+        return "", 1883, "", ""
 
-    async def sync_prefix_options(self) -> None:
-        """Mirror Discovery/Node prefix web values back to add-on YAML options."""
-        token = os.environ.get("SUPERVISOR_TOKEN") or ""
-        if not token:
-            return
-        try:
-            import aiohttp
-            data = {"options": {"discovery_prefix": self.settings().get("discovery_prefix") or "homeassistant",
-                                "node_prefix": self.settings().get("node_prefix") or "et2200_for_ha"}}
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as sess:
-                async with sess.post("http://supervisor/addons/self/options",
-                                     headers={"Authorization": "Bearer " + token}, json=data) as resp:
-                    if resp.status >= 400:
-                        LOG.warning("syncing prefixes to add-on options failed: HTTP %s", resp.status)
-                    else:
-                        self.options.update(data["options"])
-        except Exception as err:  # noqa: BLE001
-            LOG.warning("syncing prefixes to add-on options failed: %s", err)
-
-    @staticmethod
     def _poll_interval(dev: dict[str, Any]) -> float:
         try:
             iv = float(dev.get("poll_interval") or 3)
@@ -741,6 +726,7 @@ class Addon:
             "version": VERSION,
             "uptime": int(time.time() - self.started),
             "mqtt": {"connected": bool(self.extra_mqtt.connected) if self.extra_mqtt is not None else False,
+                     "mode": "manual" if s.get("mqtt_mode") == "manual" else "auto",
                      "host": str(self.mqtt_status.get("host") or ""),
                      "port": int(self.mqtt_status.get("port") or 1883),
                      "username": str(self.mqtt_status.get("username") or ""),
@@ -991,10 +977,29 @@ def create_app(addon: Addon) -> web.Application:
         except Exception:  # noqa: BLE001
             return web.json_response({"ok": False, "error": "invalid JSON"}, status=400)
         s = addon.settings()
-        before_prefix = (s.get("discovery_prefix"), s.get("node_prefix"))
         for key in ("discovery_prefix", "node_prefix", "mqtt_topics"):
             if key in body and str(body[key]).strip():
                 s[key] = str(body[key]).strip()
+        if "mqtt_mode" in body:
+            mode = str(body["mqtt_mode"]).strip().lower()
+            if mode not in ("auto", "manual"):
+                return web.json_response({"ok": False, "error": "mqtt_mode 只能是 auto 或 manual"}, status=400)
+            s["mqtt_mode"] = mode
+        for key in ("mqtt_client_host", "mqtt_client_username", "mqtt_client_client_id"):
+            if key in body:
+                s[key] = str(body[key] or "").strip()
+        if "mqtt_client_password" in body:
+            v = body["mqtt_client_password"]
+            if v != SECRET_MASK:
+                s["mqtt_client_password"] = str(v or "")
+        if "mqtt_client_port" in body:
+            try:
+                mport = int(body["mqtt_client_port"] or 1883)
+            except (TypeError, ValueError):
+                return web.json_response({"ok": False, "error": "mqtt_client_port 必須是數字"}, status=400)
+            if not 1 <= mport <= 65535:
+                return web.json_response({"ok": False, "error": "mqtt_client_port 需在 1~65535"}, status=400)
+            s["mqtt_client_port"] = mport
 
         def as_bool(v: Any) -> bool:
             if isinstance(v, bool):
@@ -1015,8 +1020,6 @@ def create_app(addon: Addon) -> web.Application:
                 s[key] = port
         addon.save_config()
         await addon.apply_services()
-        if (s.get("discovery_prefix"), s.get("node_prefix")) != before_prefix:
-            await addon.sync_prefix_options()
         return web.json_response({"ok": True, "settings": dict(s)})
 
     async def api_refresh(_request: web.Request) -> web.Response:
