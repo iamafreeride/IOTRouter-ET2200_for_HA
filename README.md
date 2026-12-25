@@ -16,7 +16,7 @@ a data-clearing button and a dark/light theme with language selection.
 
 - ET2200 閘道設定：網路介面、WiFi、串口、心跳、IO、Socket、IO 邏輯、系統。
 - RS485 裝置與寄存器對應；透過 MQTT Discovery 自動產生 HA 實體。
-- MQTT 會自動連線 HA 的 MQTT broker（不需在網頁設定或開關）；接收 ET2200 回報資料後發佈 Discovery 與狀態。
+- MQTT 會自動連線 HA 的 MQTT broker（不需在網頁設定）；接收 ET2200 回報資料後發佈 Discovery 與狀態。
 - 每台裝置可選擇本機輪詢、輪詢秒數與要輪詢的寄存器；不需 ET2200 串口心跳。
 - 另有選用的 TCP (19000) / UDP (19001) 接收。
 - 最近寄存器資料自動捲動視窗（最新在下）、調適頁 HEX 指令送出與回報視窗。
@@ -28,7 +28,7 @@ a data-clearing button and a dark/light theme with language selection.
 - Full ET2200 web configuration port: network, Wi-Fi, UART, heartbeat, IO, sockets,
   IO logic and system tools.
 - RS485 device and register mapping that publishes Home Assistant entities through MQTT Discovery.
-- Automatic MQTT connection to the HA broker (no web switch or MQTT settings needed); decoded data is published as HA Discovery + state.
+- Automatic MQTT connection to the HA broker (no web settings needed); decoded data is published as HA Discovery + state.
 - Per-device local polling: enable, interval in seconds and the registers to poll.
   No ET2200 serial heartbeat needed.
 - Optional built-in TCP (19000) / UDP (19001) RTU receivers.

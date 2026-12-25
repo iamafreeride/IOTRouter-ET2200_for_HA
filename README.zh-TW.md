@@ -33,7 +33,7 @@
 
 1. **MQTT（自動連線，無需設定）**
    - add-on 啟動後會自動連線到 HA 的 MQTT broker（依序使用既有的連線設定、Supervisor MQTT 服務、add-on 選項）。
-   - **不需要在網頁上設定 MQTT，也沒有「啟用／停用本機 MQTT」開關**；不會自動搜尋未知的 broker。
+   - **不需要在網頁上設定 MQTT**，連線由 add-on 自動處理。
    - 訂閱 ET2200 的 pub 主題（預設 `ET2200/+/+/pub/#`，可在「設定 → Discovery 設定」修改），
      並發佈 Home Assistant Discovery 與感測器狀態值。
    - 若 ET2200 有已啟用的 MQTT Socket，add-on 也會**自動用該 Socket 的 broker 位址與帳密**再多連一條 client（帳密只讀取 ET2200 Socket 設定，不寫入 repo／不顯示）；所以只要把 Socket 打開，add-on 就會收到並解碼資料。

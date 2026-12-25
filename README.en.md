@@ -37,8 +37,7 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
 1. **MQTT (automatic connection, no settings needed)**
    - On start-up the add-on connects to the HA MQTT broker automatically (saved connection
      settings first, then the Supervisor MQTT service, then the add-on options).
-   - **There is no MQTT settings switch and no “enable/disable local MQTT” option**; no unknown
-     brokers are searched.
+   - **No MQTT settings are needed on the web UI**; the add-on handles the connection automatically.
    - Subscribes to ET2200 pub topics (default `ET2200/+/+/pub/#`, editable in
      **Settings → Discovery settings**) and publishes Home Assistant Discovery + sensor states.
    - If the ET2200 has an enabled MQTT Socket, the add-on **also automatically connects to that Socket's broker** using the socket's own address and credentials (read from the ET2200 only, never shown or committed). So just enabling the Socket is enough for the add-on to receive and decode its data.
