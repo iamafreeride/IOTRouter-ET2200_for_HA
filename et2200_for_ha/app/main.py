@@ -695,7 +695,10 @@ class Addon:
             "ha_link": {"connected": bool(self.extra_mqtt.connected) if self.extra_mqtt is not None else False,
                         "last_error": (self.extra_mqtt.last_error if self.extra_mqtt is not None
                                        else self.extra_mqtt_status.get("last_error")),
-                        "topics": self.mqtt_topics()},
+                        "topics": self.mqtt_topics(),
+                        "events": (self.extra_mqtt.events if self.extra_mqtt is not None else 0),
+                        "last_event_topic": (self.extra_mqtt.last_event_topic if self.extra_mqtt is not None else None),
+                        "last_result": (self.extra_mqtt.last_result if self.extra_mqtt is not None else None)},
             "local_poll": {"enabled": bool([d for d in devices if d.get("enabled", True) and d.get("local_poll") is not False]),
                            "count": len([d for d in devices if d.get("enabled", True) and d.get("local_poll") is not False]),
                            "devices": {str(d.get("id")): {"enabled": d.get("local_poll") is not False,

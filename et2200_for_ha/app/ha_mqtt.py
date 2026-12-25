@@ -38,6 +38,9 @@ class HAMqttBridge:
         self._sess: Any = None
         self._stopped = False
         self._msg_id = 0
+        self.events = 0
+        self.last_event_topic: str | None = None
+        self.last_result: Any = None
 
     # ------------------------------------------------------------------
     def start(self, *_args: Any, **_kwargs: Any) -> None:
@@ -118,6 +121,8 @@ class HAMqttBridge:
                                     topic = ev.get("topic")
                                     if topic is None:
                                         continue
+                                    self.events += 1
+                                    self.last_event_topic = str(topic)
                                     payload = ev.get("payload")
                                     if isinstance(payload, str):
                                         raw = payload.encode("utf-8")
@@ -129,8 +134,10 @@ class HAMqttBridge:
                                         self.on_frame(topic, raw)
                                     except Exception as err:  # noqa: BLE001
                                         _LOGGER.warning("on_frame failed: %s", err)
-                                elif data.get("type") == "result" and not data.get("success", True):
-                                    self.last_error = str(data.get("error") or data.get("code") or "subscribe failed")
+                                elif data.get("type") == "result":
+                                    self.last_result = {k: data.get(k) for k in ("id", "success", "error", "code")}
+                                    if not data.get("success", True):
+                                        self.last_error = str(data.get("error") or data.get("code") or "subscribe failed")
                             elif msg.type == aiohttp.WSMsgType.ERROR:
                                 break
             except asyncio.CancelledError:
