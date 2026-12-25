@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — 2026-12-25
+- Removed the local-MQTT settings page and its enable/disable switch. The add-on now connects to
+  the MQTT broker automatically again (saved connection settings → Supervisor MQTT service →
+  add-on options), so decoded RS485 data and HA Discovery/state are always published without a UI switch.
+- Added the official IOTRouter add-on icon (`icon.png`, `logo.png`).
+- Documentation: local-MQTT page/switch description removed; automatic MQTT behaviour documented.
+
 ## 1.0.0 — 2026-12-25
 
 First public **V1.0** release. (New repository, new history.)

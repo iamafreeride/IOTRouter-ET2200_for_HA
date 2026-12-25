@@ -119,7 +119,6 @@ html.dark .toast{background:#e2ebf4;color:#111820}
   <button data-tab="etsock">網路連線</button>
   <button data-tab="etlogic">IO 邏輯</button>
   <button data-tab="etsys">系統</button>
-  <button data-tab="etmqtt">MQTT</button>
   <button data-tab="debug">調適</button>
   <button data-tab="test">測試 / 即時資料</button>
   <button data-tab="settings">設定</button>
@@ -212,6 +211,7 @@ html.dark .toast{background:#e2ebf4;color:#111820}
       <div class="formgrid">
         <label class="f">Discovery prefix<input id="set-dp" value="homeassistant"></label>
         <label class="f">Node prefix（實體狀態 topic 前綴）<input id="set-np" value="et2200_for_ha"></label>
+        <label class="f" style="grid-column:1/-1">訂閱的 ET2200 MQTT topic（逗號分隔）<input id="set-topics" value="ET2200/+/+/pub/#"></label>
       </div>
       <div style="margin-top:10px"><button class="primary" onclick="saveSettings()">儲存設定</button></div>
     </div>
@@ -226,32 +226,12 @@ html.dark .toast{background:#e2ebf4;color:#111820}
       <div class="help" id="set-rx-status" style="margin-top:8px"></div>
     </div>
     <div class="card"><h2>說明</h2><div class="help">
-      <p>• MQTT 用戶端連線、本機輪詢等設定已移到上方「<b>MQTT</b>」分頁。<br>
+      <p>• add-on 會自動連線 HA 的 MQTT broker（依序嘗試已儲存的設定、Supervisor MQTT 服務、add-on 選項）；不需要也不會自動搜尋其他 MQTT。<br>
       • 每台 RS485 裝置以從站地址比對；起始位址會依序嘗試：裝置起始位址設定 → 心跳學習值 → 最小暫存器位址 → 0，取解出最多值的組合。<br>
       • 支援型別：uint16 / int16 / uint32 / int32 / float32 / float64 / bool；功能碼 01–04。<br>
       • 「SHT30 負溫偏移」sign mode 會依手冊規則處理：寄存器 ≥10000 時值 = −(v−10000)×scale。<br>
       • 刪除裝置或寄存器時，會清除對應的 MQTT Discovery 設定，HA 實體亦會移除。</p>
     </div></div>
-  </section>
-
-  <!-- ================= MQTT 用戶端設定 ================= -->
-  <section id="tab-etmqtt" class="tab">
-    <div class="card">
-      <div class="row"><h2 style="margin:0">MQTT 用戶端設定</h2><div class="spacer"></div><button class="ghost" onclick="reloadMqttForm()">重新讀取</button></div>
-      <div class="help">add-on 以 MQTT <b>client</b> 身分連線到您指定的 MQTT broker：訂閱 ET2200 回報的原始幀，並發佈 Home Assistant Discovery / 狀態值。不是 broker、不需要 Mosquitto add-on；Broker 主機 / 埠 / 帳密 / Client ID 都可自訂。<br><b>選「否」＝不使用 MQTT 用戶端，也不會自動搜尋 Supervisor／本地 HA 的 MQTT。</b></div>
-      <div class="formgrid">
-        <label class="f">啟用 MQTT 用戶端<select id="mq-en"><option value="true">是</option><option value="false">否（停用）</option></select></label>
-        <label class="f">Broker 主機<input id="mq-host" placeholder="例如 192.168.11.100"></label>
-        <label class="f">Broker 埠<input id="mq-port" type="number" min="1" max="65535" value="1883"></label>
-        <label class="f">用戶名<input id="mq-user" autocomplete="off"></label>
-        <label class="f">密碼（已隱藏；保持 ******** 不變）<input id="mq-pass" type="password" autocomplete="new-password" placeholder="未設定"></label>
-        <label class="f">Client ID（可空白＝自動）<input id="mq-cid" placeholder="et2200_for_ha"></label>
-        <label class="f" style="grid-column:1/-1">訂閱的 ET2200 主題（逗號分隔）<input id="mq-topics" value="ET2200/+/+/pub/#"></label>
-      </div>
-      <div class="help" style="margin-top:10px">本機輪詢（是否啟用、輪詢秒數、要輪詢哪些寄存器）現在改在「RS485 裝置」各自裝置的編輯視窗內設定。</div>
-      <div class="row" style="margin-top:12px"><button class="primary" onclick="saveMqttSettings()">儲存 MQTT 設定</button>
-        <span class="help" id="mq-status"></span></div>
-    </div>
   </section>
 
   <!-- ================= ET2200: 網路介面 ================= -->
@@ -441,12 +421,10 @@ function onRegToggle(id, open) {
 document.addEventListener("input", (e) => {
   if (!e.target || !e.target.closest) return;
   if (e.target.closest("#tab-settings")) window._settingsDirty = true;
-  if (e.target.closest("#tab-etmqtt")) window._mqttDirty = true;
 });
 document.addEventListener("change", (e) => {
   if (!e.target || !e.target.closest) return;
   if (e.target.closest("#tab-settings")) window._settingsDirty = true;
-  if (e.target.closest("#tab-etmqtt")) window._mqttDirty = true;
 });
 let EDIT_ID = null, REGS = [];
 
@@ -548,10 +526,9 @@ function renderStatus() {
   const tcpTxt = tcpS.running ? '<span class="pill ok">監聽 :' + esc(tcpS.port) + '</span>' + (tcpS.connections ? ' 連線 ' + esc(tcpS.connections) : '')
     : (tcpS.enabled ? '<span class="pill bad">' + esc(tcpS.last_error || "未啟動") + '</span>' : '停用');
   const udpTxt = udpS.running ? '<span class="pill ok">監聽 :' + esc(udpS.port) + '</span>' : (udpS.enabled ? '<span class="pill bad">' + esc(udpS.last_error || "未啟動") + '</span>' : '停用');
-  const mqEnabled = (s.settings || {}).mqtt_client_enabled === true;
-  const exTxt = mqEnabled ? ((mq.connected ? '<span class="pill ok">已連線</span> ' : '<span class="pill bad">未連線</span> ') + esc(mq.host || "") + ":" + esc(mq.port || "") + (mq.connected ? "" : (" " + esc(mq.last_error || "")))) : '停用（不使用 MQTT，也不自動搜尋）';
+  const exTxt = mq.connected ? ('<span class="pill ok">已連線</span> ' + esc(mq.host || "") + ":" + esc(mq.port || "")) : ('<span class="pill bad">未連線</span> ' + esc(mq.last_error || ""));
   $("mqtt-info").innerHTML = [
-    ["MQTT 用戶端", exTxt],
+    ["MQTT 連線", exTxt],
     ["Broker", esc(mq.host || "") + ":" + esc(mq.port || "")],
     ["ET2200 資料出口（Socket）", ((et.sockets || []).filter(x => x.type > 0).length ? ('<span class="pill ok">' + (et.sockets || []).filter(x => x.type > 0).length + ' 條啟用</span>') : '<span class="pill bad">全部停用 — ET2200 無法送出 RS485 資料</span>')],
     ["訂閱 topics", '<span class="mono">' + esc((mq.topics || []).join(", ")) + "</span>"],
@@ -560,19 +537,19 @@ function renderStatus() {
     ["UDP 接收", udpTxt],
     ["Discovery prefix", esc((s.settings || {}).discovery_prefix || "")],
     ["Node prefix", esc((s.settings || {}).node_prefix || "")],
-    ["MQTT 錯誤", mqEnabled ? esc(mq.last_error || "—") : "—"],
+    ["MQTT 錯誤", esc(mq.last_error || "—")],
   ].map(r => `<div>${r[0]}</div><div>${r[1]}</div>`).join("");
   if (!window._settingsDirty) {
     const st = s.settings || {};
     $("set-dp").value = st.discovery_prefix || "homeassistant";
     $("set-np").value = st.node_prefix || "et2200_for_ha";
+    $("set-topics").value = st.mqtt_topics || "";
     $("set-tcp-en").value = st.tcp_listen_enabled === false ? "false" : "true";
     $("set-tcp-port").value = (st.tcp_listen_port === undefined ? 19000 : st.tcp_listen_port);
     $("set-udp-en").value = st.udp_listen_enabled === false ? "false" : "true";
     $("set-udp-port").value = (st.udp_listen_port === undefined ? 19001 : st.udp_listen_port);
     $("set-rx-status").textContent = "TCP " + (tcpS.running ? "監聽 " + tcpS.port : "未監聽") + " ・ UDP " + (udpS.running ? "監聽 " + udpS.port : "未監聽");
   }
-  fillMqttForm();
 
   const hb = et.heartbeat || [];
   $("hb-box").innerHTML = hb.length ? `<table><thead><tr><th>#</th><th>啟用</th><th>週期(s)</th><th>採集指令 (HEX)</th><th>解碼</th></tr></thead><tbody>` + hb.map((e, i) => {
@@ -680,7 +657,7 @@ async function doIngest() {
 }
 async function saveSettings() {
   const body = {
-    discovery_prefix: $("set-dp").value, node_prefix: $("set-np").value,
+    discovery_prefix: $("set-dp").value, node_prefix: $("set-np").value, mqtt_topics: $("set-topics").value,
     tcp_listen_enabled: $("set-tcp-en").value === "true", tcp_listen_port: Number($("set-tcp-port").value),
     udp_listen_enabled: $("set-udp-en").value === "true", udp_listen_port: Number($("set-udp-port").value),
   };
@@ -780,7 +757,6 @@ function onTabShown(name) {
   if (["etnet", "etuart", "etio", "etsock", "etlogic", "etsys"].includes(name)) {
     if (!CFG || Date.now() - CFG_TS > 15000) fetchConfig(false); else renderConfig();
   }
-  if (name === "etmqtt") fillMqttForm(true);
   if (name === "debug") { fillDebugDevices(); if (!CFG || Date.now() - CFG_TS > 15000) fetchConfig(false); else fillDebugUart(); }
 }
 async function fetchConfig(showToast) {
@@ -1149,31 +1125,6 @@ async function etCmd(n) {
 }
 
 
-function fillMqttForm(force) {
-  if (!STATUS || (window._mqttDirty && !force)) return;
-  const st = STATUS.settings || {}, ex = STATUS.extra_mqtt || {}, poll = STATUS.local_poll || {};
-  $("mq-en").value = st.mqtt_client_enabled ? "true" : "false";
-  $("mq-host").value = st.mqtt_client_host || "";
-  $("mq-port").value = (st.mqtt_client_port === undefined ? 1883 : st.mqtt_client_port);
-  $("mq-user").value = st.mqtt_client_username || "";
-  $("mq-pass").value = st.mqtt_client_password || "";
-  $("mq-cid").value = st.mqtt_client_client_id || "";
-  $("mq-topics").value = st.mqtt_topics || "";
-  let msg = !ex.enabled ? "已停用（不使用 MQTT，也不自動搜尋）" : (ex.connected ? "已連線 " + ex.host + ":" + ex.port : "啟用中，尚未連線 " + (ex.last_error || ""));
-  msg += " ・ 本機輪詢 " + (poll.enabled ? "啟用（" + poll.count + " 台裝置各自設定秒數）" : "未啟用");
-  if (poll.stats && poll.stats.sent) msg += " ・ 已送出 " + poll.stats.sent + " 次";
-  $("mq-status").textContent = msg;
-}
-async function reloadMqttForm() { await loadAll(); window._mqttDirty = false; fillMqttForm(true); }
-async function saveMqttSettings() {
-  const body = {
-    mqtt_client_enabled: $("mq-en").value === "true", mqtt_client_host: $("mq-host").value.trim(), mqtt_client_port: Number($("mq-port").value),
-    mqtt_client_username: $("mq-user").value, mqtt_client_password: $("mq-pass").value, mqtt_client_client_id: $("mq-cid").value.trim(),
-    mqtt_topics: $("mq-topics").value,
-  };
-  try { await api("api/settings", {method: "POST", body: JSON.stringify(body)}); toast("MQTT 設定已儲存"); window._mqttDirty = false; await loadAll(); fillMqttForm(true); }
-  catch (e) { toast(e.message, true); }
-}
 </script>
 </body>
 </html>

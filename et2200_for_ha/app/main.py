@@ -40,7 +40,7 @@ from rtu import (
     crc_ok,
 )
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 LOG = logging.getLogger("et2200_for_ha")
 
 SUPPORTED_FUNCTIONS = (1, 2, 3, 4)
@@ -233,7 +233,6 @@ class Addon:
                 "node_prefix": self.options.get("node_prefix") or "et2200_for_ha",
                 "mqtt_topics": "ET2200/+/+/pub/#, ET2200/+/+/pub/+",
                 # optional extra MQTT *client* (configured on the MQTT page of the Web UI)
-                "mqtt_client_enabled": False,
                 "mqtt_client_host": "",
                 "mqtt_client_port": 1883,
                 "mqtt_client_username": "",
@@ -256,6 +255,7 @@ class Addon:
                 for k in list(base.keys()):
                     if k.startswith("builtin_mqtt_"):
                         base.pop(k, None)
+                base.pop("mqtt_client_enabled", None)
                 for k, v in defaults["settings"].items():
                     base.setdefault(k, v)
                 devs = cfg.setdefault("devices", [])
@@ -305,19 +305,27 @@ class Addon:
         self._poll_task = asyncio.create_task(self._local_poll_loop())
 
     async def apply_services(self) -> None:
-        """(Re)start the optional MQTT client (from the MQTT page) + TCP/UDP listeners."""
+        """(Re)start the automatic MQTT connection + TCP/UDP listeners.
+
+        There is no local MQTT enable switch any more (v1.0.1): the add-on
+        always connects to MQTT.  Broker resolution order: the saved Web MQTT
+        settings (kept from the old MQTT page), then Supervisor service
+        discovery, then the legacy add-on options.
+        """
         s = self.settings()
         if self.extra_mqtt is not None:
             self.extra_mqtt.stop()
             self.extra_mqtt = None
         self.extra_mqtt_status = {"connected": False, "last_error": None}
-        if s.get("mqtt_client_enabled") and str(s.get("mqtt_client_host") or "").strip():
+        host, port, username, password = await self.resolve_mqtt()
+        self.mqtt_status.update({"connected": False, "host": host, "port": port,
+                                 "username": username, "topics": self.mqtt_topics(),
+                                 "last_error": None})
+        if host:
             bridge = MQTTBridge(self._on_mqtt_frame, self._on_extra_mqtt_status,
                                 client_id=(str(s.get("mqtt_client_client_id") or "").strip() or None))
             self.extra_mqtt = bridge
-            bridge.start(str(s["mqtt_client_host"]).strip(), int(s.get("mqtt_client_port") or 1883),
-                         s.get("mqtt_client_username") or "", s.get("mqtt_client_password") or "",
-                         self.mqtt_topics())
+            bridge.start(host, port, username, password, self.mqtt_topics())
         await self.receivers.apply(bool(s.get("tcp_listen_enabled", True)),
                                     int(s.get("tcp_listen_port") or 19000),
                                     bool(s.get("udp_listen_enabled", True)),
@@ -454,15 +462,19 @@ class Addon:
         return sent
 
     async def resolve_mqtt(self) -> tuple[str, int, str, str]:
-        """MQTT broker: explicit options first, otherwise Supervisor service discovery."""
-        host = (self.options.get("mqtt_host") or "").strip()
-        port = int(self.options.get("mqtt_port") or 1883)
-        username = self.options.get("mqtt_username") or ""
-        password = self.options.get("mqtt_password") or ""
+        """Automatic MQTT broker resolution (no UI enable switch).
+
+        Order: saved Web MQTT settings -> Supervisor `services/mqtt` ->
+        legacy add-on options (`mqtt_host` ...).  Returns an empty host when no
+        broker is available.
+        """
         self.discovery_debug: dict[str, Any] = {}
+        s = self.settings()
+        host = str(s.get("mqtt_client_host") or "").strip()
         if host:
-            self.discovery_debug = {"source": "options"}
-            return host, port, username, password
+            self.discovery_debug = {"source": "saved"}
+            return (host, int(s.get("mqtt_client_port") or 1883),
+                    s.get("mqtt_client_username") or "", s.get("mqtt_client_password") or "")
         token = os.environ.get("SUPERVISOR_TOKEN") or ""
         self.discovery_debug = {"source": "supervisor", "token_present": bool(token)}
         if token:
@@ -477,26 +489,26 @@ class Addon:
                             js = await resp.json(content_type=None)
                         except Exception:  # noqa: BLE001
                             js = {"raw": (await resp.text())[:200]}
-                # Supervisor may return the connection details directly or wrapped in {"data": ...}
                 if isinstance(js, dict) and js.get("host"):
                     data = js
                 elif isinstance(js, dict):
                     data = js.get("data") or {}
                 else:
                     data = {}
-                self.discovery_debug["keys"] = sorted(js.keys()) if isinstance(js, dict) else []
-                self.discovery_debug["result"] = js.get("result") if isinstance(js, dict) else None
-                self.discovery_debug["message"] = js.get("message") if isinstance(js, dict) else None
                 if data.get("host"):
                     self.discovery_debug["host"] = data["host"]
-                    self.discovery_debug["port"] = data.get("port")
                     return (data["host"], int(data.get("port", 1883)),
                             data.get("username") or "", data.get("password") or "")
             except Exception as err:  # noqa: BLE001
                 self.discovery_debug["error"] = str(err)
                 LOG.warning("supervisor mqtt service discovery failed: %s", err)
-        LOG.warning("supervisor mqtt discovery gave no broker; debug=%s", self.discovery_debug)
-        return "localhost", port, username, password
+        host = (self.options.get("mqtt_host") or "").strip()
+        if host:
+            self.discovery_debug = {"source": "options"}
+            return (host, int(self.options.get("mqtt_port") or 1883),
+                    self.options.get("mqtt_username") or "", self.options.get("mqtt_password") or "")
+        LOG.warning("no MQTT broker available; mqtt discovery debug=%s", self.discovery_debug)
+        return "", 1883, "", ""
 
     async def _refresh_loop(self) -> None:
         while True:
@@ -725,10 +737,11 @@ class Addon:
             settings_out["mqtt_client_password"] = SECRET_MASK
         s = self.settings()
         ex = self.extra_mqtt
-        extra = {"enabled": bool(s.get("mqtt_client_enabled") and str(s.get("mqtt_client_host") or "").strip()),
+        extra = {"enabled": ex is not None,
                  "connected": bool(ex.connected) if ex is not None else False,
-                 "host": str(s.get("mqtt_client_host") or ""), "port": int(s.get("mqtt_client_port") or 1883),
-                 "username": str(s.get("mqtt_client_username") or ""),
+                 "host": str(self.mqtt_status.get("host") or ""),
+                 "port": int(self.mqtt_status.get("port") or 1883),
+                 "username": str(self.mqtt_status.get("username") or ""),
                  "topics": self.mqtt_topics() if ex is not None else [],
                  "last_error": (ex.last_error if ex is not None
                                 else self.extra_mqtt_status.get("last_error"))}
@@ -985,7 +998,7 @@ def create_app(addon: Addon) -> web.Application:
         for key in ("discovery_prefix", "node_prefix", "mqtt_topics"):
             if key in body and str(body[key]).strip():
                 s[key] = str(body[key]).strip()
-        service_keys = ("mqtt_client_enabled", "mqtt_client_host", "mqtt_client_port",
+        service_keys = ("mqtt_client_host", "mqtt_client_port",
                         "mqtt_client_username", "mqtt_client_password", "mqtt_client_client_id",
                         "local_poll_enabled", "local_poll_interval",
                         "tcp_listen_enabled", "tcp_listen_port", "udp_listen_enabled", "udp_listen_port")
@@ -997,7 +1010,7 @@ def create_app(addon: Addon) -> web.Application:
                 return v
             return str(v).strip().lower() in ("1", "true", "yes", "on")
 
-        for key in ("mqtt_client_enabled", "local_poll_enabled", "tcp_listen_enabled", "udp_listen_enabled"):
+        for key in ("local_poll_enabled", "tcp_listen_enabled", "udp_listen_enabled"):
             if key in body:
                 s[key] = as_bool(body[key])
         for key in ("mqtt_client_port", "tcp_listen_port", "udp_listen_port"):

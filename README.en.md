@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.0 (English)
+# IOTRouter ET2200 for Home Assistant — V1.0.1 (V1.01) (English)
 
 [繁體中文](README.zh-TW.md) ｜ [Language index](README.md)
 
@@ -34,12 +34,13 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
 
 ### Receive paths
 
-1. **MQTT client** (primary)
-   - Configure on the **MQTT** tab: enable (Yes/No), broker host, port, username, password
-     (masked), Client ID, ET2200 subscribe topics.
-   - **No (disabled)** truly disables MQTT: the add-on does **not** automatically search
-     Supervisor / local HA MQTT any more.
-   - Subscribes to ET2200 pub topics and publishes Home Assistant Discovery + sensor states.
+1. **MQTT (automatic connection, no settings needed)**
+   - On start-up the add-on connects to the HA MQTT broker automatically (saved connection
+     settings first, then the Supervisor MQTT service, then the add-on options).
+   - **There is no MQTT settings switch and no “enable/disable local MQTT” option**; no unknown
+     brokers are searched.
+   - Subscribes to ET2200 pub topics (default `ET2200/+/+/pub/#`, editable in
+     **Settings → Discovery settings**) and publishes Home Assistant Discovery + sensor states.
 2. **Built-in TCP / UDP receiver** (optional)
    - Toggle on the Settings tab; defaults: TCP `19000/tcp`, UDP `19001/udp`.
    - Handles fragmented / coalesced TCP, CRC resync and ASCII-HEX datagrams as fallback.
@@ -106,8 +107,8 @@ registers, and creates / updates Home Assistant sensor entities through **MQTT D
 | `discovery_prefix` | Home Assistant MQTT Discovery prefix, default `homeassistant` |
 | `node_prefix` | State topic prefix, default `et2200_for_ha` |
 
-The MQTT client, TCP/UDP receivers and per-device polling are configured in the add-on's web
-UI, not in repository configuration. No site-specific credentials are stored in the repository.
+TCP/UDP receivers and per-device polling are configured in the add-on web UI; the MQTT connection
+is automatic and needs no web configuration. No site-specific credentials are stored in the repository.
 
 ### Network ports
 
@@ -128,10 +129,9 @@ SHT30 (RS485) ── ET2200 UART ── ET2200 Socket (MQTT / TCP / UDP)
                  add-on local poll: MQTT client → ET2200 sub topic → RS485 → reply → pub topic
 ```
 
-- The add-on “MQTT client” and the ET2200 socket MQTT connection are two different clients;
+- The add-on's MQTT connection (automatic) and the ET2200 socket MQTT connection are two different clients;
   point them at the **same broker**.
-- If ET2200 uses an MQTT outlet: set the broker address in ET2200 “Sockets / 網路連線”, then
-  enable the add-on's MQTT tab with the same broker host / port / credentials.
+- If ET2200 uses an MQTT outlet: set its broker address to the same MQTT broker that HA uses.
 - To use the built-in TCP/UDP receivers: set an ET2200 socket to TCP/UDP pointing at the HA host
   and the matching port (TCP 19000, UDP 19001).
 
@@ -145,6 +145,8 @@ python -m unittest discover -s tests
 
 Dependencies: see `et2200_for_ha/app/requirements.txt`.
 
-## License
+## License and icon
 
 MIT License, see [LICENSE](LICENSE).
+
+Icon / logo: official IOTRouter logo, from the [official IOTRouter Yuque organisation page](https://iotrouter.yuque.com/r/organizations/homepage).

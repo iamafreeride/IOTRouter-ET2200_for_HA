@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.0（繁體中文）
+# IOTRouter ET2200 for Home Assistant — V1.0.1（V1.01）（繁體中文）
 
 [English](README.en.md) ｜ [語言索引](README.md)
 
@@ -31,11 +31,11 @@
 
 ### 接收路徑
 
-1. **MQTT 用戶端**（主要）
-   - 於「MQTT」分頁設定：啟用（是／否）、Broker 主機、埠、用戶名、密碼（隱藏）、
-     Client ID、訂閱的 ET2200 主題。
-   - 選 **否（停用）** 代表完全不使用 MQTT，也**不會**自動搜尋 Supervisor／HA 本地的 MQTT。
-   - 訂閱 ET2200 的 pub 主題，並發佈 Home Assistant Discovery 與感測器狀態值。
+1. **MQTT（自動連線，無需設定）**
+   - add-on 啟動後會自動連線到 HA 的 MQTT broker（依序使用既有的連線設定、Supervisor MQTT 服務、add-on 選項）。
+   - **不需要在網頁上設定 MQTT，也沒有「啟用／停用本機 MQTT」開關**；不會自動搜尋未知的 broker。
+   - 訂閱 ET2200 的 pub 主題（預設 `ET2200/+/+/pub/#`，可在「設定 → Discovery 設定」修改），
+     並發佈 Home Assistant Discovery 與感測器狀態值。
 2. **內建 TCP / UDP 接收**（選用）
    - 可於「設定」分頁開關；預設 TCP `19000/tcp`、UDP `19001/udp`。
    - 支援分段／黏包 TCP、CRC 重同步、ASCII HEX 封包後備。
@@ -99,8 +99,8 @@
 | `discovery_prefix` | Home Assistant MQTT Discovery 前綴，預設 `homeassistant` |
 | `node_prefix` | 狀態 topic 前綴，預設 `et2200_for_ha` |
 
-MQTT 用戶端、TCP／UDP 接收、每台裝置的輪詢設定，都在 add-on 網頁內配置，不寫在
-儲存庫設定檔中（沒有站點特定的帳密）。
+TCP／UDP 接收與每台裝置的輪詢設定在 add-on 網頁內配置；MQTT 連線為自動，不需在網頁設定。
+儲存庫不包含站點特定的帳密。
 
 ### 網路埠
 
@@ -121,9 +121,8 @@ SHT30（RS485）── ET2200 UART ── ET2200 Socket（MQTT / TCP / UDP）
                  add-on 本機輪詢：MQTT client → ET2200 sub topic → RS485 → reply → pub topic
 ```
 
-- 「MQTT 用戶端」與 ET2200 的 Socket MQTT 是兩個不同的 client，請指向 **同一個 broker**。
-- 若 ET2200 用 MQTT 出口：在 ET2200「網路連線」設定 broker 位址，並在 add-on 的
-  「MQTT」分頁啟用、填入同一 broker 的主機／埠／帳密。
+- add-on 的 MQTT 連線（自動）與 ET2200 的 Socket MQTT 是兩個不同的 client，請指向 **同一個 broker**。
+- 若 ET2200 用 MQTT 出口：在 ET2200「網路連線」設定 broker 位址，讓它和 HA 使用的 MQTT broker 相同即可。
 - 若想使用 built-in TCP/UDP：在 ET2200「網路連線」將出口設為 TCP/UDP，
   指向 HA 主機及對應埠即可（TCP 19000、UDP 19001）。
 
@@ -137,6 +136,8 @@ python -m unittest discover -s tests
 
 相依套件見 `et2200_for_ha/app/requirements.txt`。
 
-## 授權
+## 授權與圖標
 
 MIT License，詳見 [LICENSE](LICENSE)。
+
+圖標／Logo 使用 IOTRouter 官方 Logo（來源：[IOTRouter 官方語雀首頁](https://iotrouter.yuque.com/r/organizations/homepage)）。
