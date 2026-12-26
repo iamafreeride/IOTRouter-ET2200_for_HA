@@ -40,7 +40,7 @@ from rtu import (
     crc_ok,
 )
 
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 LOG = logging.getLogger("et2200_for_ha")
 
 SUPPORTED_FUNCTIONS = (1, 2, 3, 4)
@@ -321,7 +321,9 @@ class Addon:
                                  "username": username, "topics": self.mqtt_topics(),
                                  "last_error": err})
         if host:
-            bridge = MQTTBridge(self._on_mqtt_frame, self._on_extra_mqtt_status)
+            node = str(s.get("node_prefix") or "et2200_for_ha")
+            bridge = MQTTBridge(self._on_mqtt_frame, self._on_extra_mqtt_status,
+                                availability_topic="%s/status" % node)
             self.extra_mqtt = bridge
             bridge.start(host, port, username, password, self.mqtt_topics())
         await self.receivers.apply(bool(s.get("tcp_listen_enabled", True)),
@@ -549,6 +551,10 @@ class Addon:
 
     # ------------------------------------------------------------------ MQTT callbacks (paho thread)
     def _on_mqtt_frame(self, topic: str, payload: bytes) -> None:
+        # The subscribe list may also include the ET2200 sub topics (outgoing
+        # polling requests echoed by the broker).  Those are not RS485 replies.
+        if "/sub/" in topic or topic.endswith("/sub"):
+            return
         if self.loop is not None:
             self.loop.call_soon_threadsafe(self.handle_frame, payload, "mqtt", topic)
 
@@ -559,8 +565,23 @@ class Addon:
         if connected and self.loop is not None:
             try:
                 self.loop.call_soon_threadsafe(self.publish_all_discovery)
+                self.loop.call_soon_threadsafe(self.clear_legacy_availability)
             except Exception:  # noqa: BLE001
                 pass
+
+    def clear_legacy_availability(self) -> None:
+        """Clear the retained online marker of the old hard-coded availability topic.
+
+        v1.0.4 always published online to `et2200_for_ha/status` even after the
+        Node prefix was changed.  The availability topic now follows the
+        configured Node prefix (`<node_prefix>/status`); also actively remove
+        the old retained message when the prefix is not the default.
+        """
+        node = str(self.settings().get("node_prefix") or "et2200_for_ha")
+        if node == "et2200_for_ha":
+            return
+        for b in self._bridges():
+            b.publish("et2200_for_ha/status", "", retain=True)
 
     def _bridges(self) -> list[MQTTBridge]:
         """The single HA-mediated MQTT link (no add-on MQTT client)."""

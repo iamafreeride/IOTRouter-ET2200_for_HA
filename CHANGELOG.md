@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.5 — 2026-12-27
+- MQTT availability topic now follows the configured Node prefix (`<node_prefix>/status`) instead of
+  the hard-coded `et2200_for_ha/status`.
+- When a non-default Node prefix is used, the old retained `et2200_for_ha/status` message is
+  actively cleared (empty retained payload) after connecting.
+- Ignore ET2200 sub-topic echoes (outgoing polling requests) so they are no longer counted as
+  invalid received frames.
+
 ## 1.0.4 — 2026-12-25
 - Restored the v1.0-style **MQTT web settings page**: choose **Auto-search Supervisor MQTT** or
   **Manual broker settings**; exactly one connection is started.

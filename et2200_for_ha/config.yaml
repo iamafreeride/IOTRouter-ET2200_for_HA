@@ -1,5 +1,5 @@
 name: IOTRouter ET2200 for HA
-version: "1.0.4"
+version: "1.0.5"
 slug: et2200_for_ha
 description: >-
   IOTRouter ET2200 閘道管理與 RS485 擴充。自訂 Modbus 寄存器對應，透過 MQTT

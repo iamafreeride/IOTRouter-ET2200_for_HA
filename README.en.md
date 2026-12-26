@@ -1,4 +1,4 @@
-# IOTRouter ET2200 for Home Assistant — V1.0.4 (V1.04) (English)
+# IOTRouter ET2200 for Home Assistant — V1.0.5 (V1.05) (English)
 
 [繁體中文](README.zh-TW.md) ｜ [Language index](README.md)
 
