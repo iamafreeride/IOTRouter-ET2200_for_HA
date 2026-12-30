@@ -4,7 +4,7 @@ slug: et2200_for_ha
 description: >-
   IOTRouter ET2200 閘道管理與 RS485 擴充。自訂 Modbus 寄存器對應，透過 MQTT
   Discovery 自動產生 Home Assistant 感測器實體。Rust 後端。
-url: https://github.com/iamafreeride/IOTRouter-ET2200_for_HA_rust_test
+url: https://github.com/iamafreeride/IOTRouter-ET2200_for_HA
 arch:
   - amd64
   - aarch64
