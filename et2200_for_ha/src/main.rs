@@ -808,8 +808,13 @@ async fn index() -> Response {
 
 async fn normalize_path(mut req: axum::extract::Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
-    if path.starts_with("//") {
-        let newp = format!("/{}", path.trim_start_matches('/'));
+    // HA ingress delivers e.g. /api/hassio_ingress/<token>//api/status.
+    // The Python version matched any leading slashes; reproduce that by
+    // stripping everything before the last "/api/" occurrence.
+    let mut newp = path.clone();
+    if let Some(i) = path.rfind("/api/") { if i > 0 { newp = path[i..].to_string(); } }
+    if newp.starts_with("//") { newp = format!("/{}", newp.trim_start_matches('/')); }
+    if newp != path || req.uri().query().is_some() {
         let full = match req.uri().query() { Some(q) => format!("{}?{}", newp, q), None => newp };
         if let Ok(pq) = full.parse::<axum::http::uri::PathAndQuery>() {
             let mut parts = req.uri().clone().into_parts();
