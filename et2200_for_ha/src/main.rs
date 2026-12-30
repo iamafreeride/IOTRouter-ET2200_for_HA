@@ -803,7 +803,7 @@ type AppState = Arc<App>;
 
 async fn index() -> Response {
     let html = include_str!("../static/index.html");
-    ([(axum::http::header::CACHE_CONTROL, "no-store, max-age=0")], axum::body::Body::from(html)).into_response()
+    ([(axum::http::header::CACHE_CONTROL, "no-store, max-age=0"), (axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")], axum::body::Body::from(html)).into_response()
 }
 
 async fn normalize_path(mut req: axum::extract::Request, next: Next) -> Response {
