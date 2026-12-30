@@ -10,6 +10,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use et2200::{mask_secrets, restore_secrets, ET2200Client, SECRET_MASK};
 use regex::Regex;
+use axum::ServiceExt as AxumServiceExt;
 use rumqttc::{AsyncClient, Event, LastWill, MqttOptions, Packet, QoS};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, VecDeque};
@@ -1104,7 +1105,6 @@ fn router(app: Arc<App>) -> Router {
         .route("/api/refresh", post(api_refresh))
         .route("/api/restart", post(api_restart_addon))
         .fallback(get(index))
-        .layer(middleware::from_fn(normalize_path))
         .with_state(app)
 }
 
@@ -1119,6 +1119,9 @@ async fn main() {
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.expect("bind failed");
     let app2 = app.clone();
     let router = router(app);
-    let _ = axum::serve(listener, router).with_graceful_shutdown(shutdown_signal()).await;
+    // Wrap the whole Router as an outer Service so the path-normalisation
+    // middleware runs BEFORE axum's routing (Router::layer would run after).
+    let app = tower::Layer::layer(&middleware::from_fn(normalize_path), router);
+    let _ = axum::serve(listener, AxumServiceExt::<axum::extract::Request>::into_make_service(app)).with_graceful_shutdown(shutdown_signal()).await;
     app2.shutdown().await;
 }
