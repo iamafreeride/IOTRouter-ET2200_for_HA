@@ -1,0 +1,22 @@
+[package]
+name = "et2200-for-ha"
+version = "2.0.0"
+edition = "2021"
+
+[[bin]]
+name = "et2200-for-ha"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync", "io-util"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rumqttc = "0.24"
+regex = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

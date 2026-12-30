@@ -1,0 +1,36 @@
+﻿name: IOTRouter ET2200 for HA
+version: "2.0.0"
+slug: et2200_for_ha
+description: >-
+  IOTRouter ET2200 閘道管理與 RS485 擴充。自訂 Modbus 寄存器對應，透過 MQTT
+  Discovery 自動產生 Home Assistant 感測器實體。Rust 後端。
+url: https://github.com/iamafreeride/IOTRouter-ET2200_for_HA_rust_test
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+ingress_entry: /
+panel_icon: mdi:chip
+panel_title: ET2200
+ports:
+  8099/tcp: 18099
+ports_description:
+  8099/tcp: ET2200 add-on Web UI (direct port, optional)
+services:
+  - mqtt:want
+hassio_api: true
+hassio_role: default
+homeassistant_api: true
+homeassistant: "2024.1.0"
+options:
+  et2200_host: ""
+  et2200_username: ""
+  et2200_password: ""
+schema:
+  et2200_host: str
+  et2200_username: str
+  et2200_password: password
