@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.1.0";
+const VERSION: &str = "2.2.0";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -192,6 +192,9 @@ struct State {
     poll_stats: Value,
     last_poll: HashMap<String, f64>,
     last_ingest: Option<(String, String, Instant)>,
+    system_log: VecDeque<Value>,
+    et_last_ok: Option<bool>,
+    net_online: Option<bool>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -266,6 +269,9 @@ impl App {
         let username = { let u = jstr(options.get("et2200_username")); if u.is_empty() { "admin".into() } else { u } };
         let password = jstr(options.get("et2200_password"));
         let et2200 = ET2200Client::new(&host, &username, &password);
+        let saved_logs = read_json_file(&data_dir.join("system_log.json")).unwrap_or_else(|| json!([]));
+        let mut system_log: VecDeque<Value> = saved_logs.as_array().map(|a| a.iter().cloned().collect()).unwrap_or_default();
+        if system_log.len() > 500 { system_log.truncate(500); }
         let app = Arc::new(App {
             options, data_dir, et2200, started: now_ts(),
             state: Mutex::new(State {
@@ -274,11 +280,25 @@ impl App {
                 frames_log: VecDeque::new(), device_log: HashMap::new(),
                 poll_stats: json!({"last_ts": 0.0, "sent": 0, "requests": 0, "topics": []}),
                 last_poll: HashMap::new(), last_ingest: None,
+                system_log, et_last_ok: None, net_online: None,
             }),
             mqtt: Mutex::new(None), mqtt_info: Mutex::new(json!({"host": "", "port": 1883, "username": "", "topics": [], "last_error": null})),
             discovery_debug: Mutex::new(json!({})), receivers: Mutex::new(Receivers::default()),
         });
+        app.add_log("system", "info", &format!("add-on 已啟動（v{}）", VERSION));
         app
+    }
+
+    fn add_log(&self, category: &str, level: &str, message: &str) {
+        let entry = json!({"ts": now_ts(), "category": category, "level": level, "message": message});
+        let logs: Vec<Value>;
+        {
+            let mut st = self.state.lock().unwrap();
+            st.system_log.push_front(entry);
+            while st.system_log.len() > 500 { st.system_log.pop_back(); }
+            logs = st.system_log.iter().cloned().collect();
+        }
+        if let Ok(s) = serde_json::to_string(&logs) { let _ = std::fs::write(self.data_dir.join("system_log.json"), s); }
     }
 
     fn save_config(&self) {
@@ -378,9 +398,26 @@ impl App {
                 }
             }
         }
-        let mut st = self.state.lock().unwrap();
-        st.et_cache = masked; st.et_cache_ts = ts; st.heartbeat = hb;
-        for (k, v) in mapping { st.start_map.insert(k, v); }
+        let ok = jbool(snap.get("ok"), false);
+        let err = jstr(snap.get("error"));
+        let host_disp = jstr(snap.get("host"));
+        let prev_ok;
+        {
+            let mut st = self.state.lock().unwrap();
+            st.et_cache = masked; st.et_cache_ts = ts; st.heartbeat = hb;
+            for (k, v) in mapping { st.start_map.insert(k, v); }
+            prev_ok = st.et_last_ok;
+            st.et_last_ok = Some(ok);
+        }
+        if prev_ok != Some(ok) {
+            if ok {
+                self.add_log("et2200", "info", &format!("ET2200 已連線（{}）", host_disp));
+            } else if prev_ok == Some(true) {
+                self.add_log("et2200", "warn", &format!("ET2200 已斷線：{}", if err.is_empty() { "無法連線" } else { &err }));
+            } else {
+                self.add_log("et2200", "warn", &format!("ET2200 連線失敗：{}", if err.is_empty() { "無法連線" } else { &err }));
+            }
+        }
     }
 
     fn poll_topics_locked(st: &State) -> Vec<String> {
@@ -544,11 +581,11 @@ impl App {
             let dev_id = jstr(dev.get("id"));
             let ts = now_ts();
             st.last_values[&dev_id] = json!({"values": vals, "ts": ts, "frame": hexstr});
-            if allow_log {
-                let dl = st.device_log.entry(dev_id.clone()).or_default();
-                dl.push_front(json!({"ts": ts, "values": vals, "frame": hexstr, "via": via}));
-                while dl.len() > 40 { dl.pop_back(); }
-            }
+            // The latest-register-data panel is a live view, not a recorded
+            // history: always keep it updated regardless of frame record settings.
+            let dl = st.device_log.entry(dev_id.clone()).or_default();
+            dl.push_front(json!({"ts": ts, "values": vals, "frame": hexstr, "via": via}));
+            while dl.len() > 40 { dl.pop_back(); }
             let dev_id_for_pub = dev_id.clone();
             drop(st);
             self.publish_state_node(&node_prefix, &dev_id_for_pub, &vals);
@@ -620,10 +657,15 @@ impl App {
         let conn2 = connected.clone(); let err2 = last_error.clone();
         let topic_list = topics.clone();
         let avail2 = availability.clone();
+        let log_host = host.clone(); let log_port = port;
         let handle = tokio::spawn(async move {
+            let mut was_connected = false;
+            let mut last_failure: Option<String> = None;
             loop {
                 match eventloop.poll().await {
                     Ok(Event::Incoming(Packet::ConnAck(_))) => {
+                        if !was_connected { app.add_log("mqtt", "info", &format!("MQTT 已連線（{}:{}）", log_host, log_port)); }
+                        was_connected = true; last_failure = None;
                         conn2.store(true, Ordering::Relaxed);
                         *err2.lock().unwrap() = None;
                         for t in &topic_list { let _ = client_for_task.subscribe(t.clone(), QoS::AtMostOnce).await; }
@@ -636,11 +678,23 @@ impl App {
                         if t.contains("/sub/") || t.ends_with("/sub") { continue; }
                         app.handle_frame(&p.payload, "mqtt", &t);
                     }
-                    Ok(Event::Incoming(Packet::Disconnect)) => { conn2.store(false, Ordering::Relaxed); }
+                    Ok(Event::Incoming(Packet::Disconnect)) => {
+                        conn2.store(false, Ordering::Relaxed);
+                        if was_connected { app.add_log("mqtt", "warn", "MQTT 已斷線"); }
+                        was_connected = false;
+                    }
                     Ok(_) => {}
                     Err(e) => {
+                        let es = e.to_string();
                         conn2.store(false, Ordering::Relaxed);
-                        *err2.lock().unwrap() = Some(e.to_string());
+                        *err2.lock().unwrap() = Some(es.clone());
+                        if was_connected {
+                            app.add_log("mqtt", "warn", &format!("MQTT 已斷線：{}", es));
+                            was_connected = false; last_failure = Some(es);
+                        } else if last_failure.as_deref() != Some(es.as_str()) {
+                            app.add_log("mqtt", "warn", &format!("MQTT 連線失敗：{}", es));
+                            last_failure = Some(es);
+                        }
                         tokio::time::sleep(Duration::from_secs(3)).await;
                     }
                 }
@@ -753,6 +807,18 @@ impl App {
             tokio::spawn(async move { loop { app2.refresh_et2200().await; tokio::time::sleep(Duration::from_secs(30)).await; } });
             let app3 = app.clone();
             tokio::spawn(async move { loop { app3.poll_tick(); tokio::time::sleep(Duration::from_secs(1)).await; } });
+            let app4 = app.clone();
+            tokio::spawn(async move {
+                loop {
+                    let online = check_network_online().await;
+                    let prev = { let mut st = app4.state.lock().unwrap(); let p = st.net_online; st.net_online = Some(online); p };
+                    if prev != Some(online) {
+                        if online { app4.add_log("network", "info", "網路已連線"); }
+                        else { app4.add_log("network", "warn", "網路已斷線（無法連到外部網路）"); }
+                    }
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                }
+            });
             tokio::time::sleep(Duration::from_secs(1)).await;
             app.refresh_et2200().await;
             if app.mqtt_connected() { app.publish_all_discovery(); }
@@ -803,6 +869,13 @@ impl App {
             "settings": s
         })
     }
+}
+
+async fn check_network_online() -> bool {
+    for addr in ["1.1.1.1:53", "8.8.8.8:53", "223.5.5.5:53"] {
+        if tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect(addr)).await.map(|r| r.is_ok()).unwrap_or(false) { return true; }
+    }
+    tokio::time::timeout(Duration::from_secs(3), tokio::net::lookup_host(("github.com", 443))).await.map(|r| r.is_ok()).unwrap_or(false)
 }
 
 fn parse_int_auto(s: &str) -> Result<i64, String> {
@@ -912,8 +985,21 @@ async fn api_et2200(AxState(app): AxState<AppState>, Query(q): Query<HashMap<Str
 
 async fn api_et2200_config(AxState(app): AxState<AppState>) -> Response {
     let mut res = app.et2200.full_config().await;
+    let defaults = res.get("data").and_then(|d| d.get("groups")).cloned().unwrap_or_else(|| json!([]));
     if let Some(d) = res.get_mut("data") { *d = mask_secrets(d); }
+    res["default_mqtt"] = defaults;
     resp(res)
+}
+
+async fn api_logs(AxState(app): AxState<AppState>) -> Response {
+    let st = app.state.lock().unwrap();
+    resp(json!({"logs": st.system_log.iter().cloned().collect::<Vec<_>>()}))
+}
+
+async fn api_logs_clear(AxState(app): AxState<AppState>) -> Response {
+    { let mut st = app.state.lock().unwrap(); st.system_log.clear(); }
+    let _ = std::fs::write(app.data_dir.join("system_log.json"), "[]");
+    resp(json!({"ok": true}))
 }
 
 async fn api_et2200_set(AxState(app): AxState<AppState>, Json(body): Json<Value>) -> Response {
@@ -1131,6 +1217,8 @@ fn router(app: Arc<App>) -> Router {
         .route("/api/ingest", post(api_ingest))
         .route("/api/settings", post(api_settings))
         .route("/api/frame-record", post(api_frame_record))
+        .route("/api/logs", get(api_logs))
+        .route("/api/logs/clear", post(api_logs_clear))
         .route("/api/debug/modbus", post(api_debug_modbus))
         .route("/api/clear", post(api_clear))
         .route("/api/refresh", post(api_refresh))
