@@ -93,6 +93,25 @@ html.dark .devlog-body .logline{border-color:var(--line)}
 html.dark button.danger{background:var(--card);border-color:#6b3c36}
 html.dark nav button.nav-clear{background:#3a2422;border-color:#6b3c36;color:#ffb4a8}
 html.dark .toast{background:#e2ebf4;color:#111820}
+
+.dash-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.dash-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.dash-grid>.card{margin-bottom:0;min-width:0}
+.dash-span-3{grid-column:span 3}.dash-span-6{grid-column:span 6}.dash-span-12{grid-column:span 12}
+@media(max-width:900px){.dash-span-3{grid-column:span 6}.dash-span-6{grid-column:span 12}}
+@media(max-width:560px){.dash-span-3{grid-column:span 12}}
+.dash-handle{display:none}
+#tab-dash.dash-edit .dash-block{outline:2px dashed var(--blue);outline-offset:3px;cursor:grab}
+#tab-dash.dash-edit .dash-handle{display:flex;align-items:center;gap:6px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px dashed var(--line);font-size:12px;color:var(--muted)}
+.dash-handle .spacer{flex:1}
+.dash-block.dragging{opacity:.45}
+.dash-block.drag-over{outline-style:solid;outline-width:3px}
+.devlog-title{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.devlog-toggle{height:24px;padding:0 7px;font-size:11px}
+.rec-panel{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.rec-device-list{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px}
+.rec-device-list label{display:flex;align-items:center;gap:4px;cursor:pointer}
+.rec-device-list label.unknown{color:var(--amber)}
 </style>
 </head>
 <body>
@@ -130,22 +149,36 @@ html.dark .toast{background:#e2ebf4;color:#111820}
 <main>
   <!-- ================= DASHBOARD ================= -->
   <section id="tab-dash" class="tab active">
-    <div class="grid g4">
-      <div class="card"><div class="stat" id="s-devices">-</div><div class="statlabel">RS485 裝置</div></div>
-      <div class="card"><div class="stat" id="s-regs">-</div><div class="statlabel">已啟用寄存器 → 實體</div></div>
-      <div class="card"><div class="stat" id="s-frames">-</div><div class="statlabel">已接收 RTU 幀</div></div>
-      <div class="card"><div class="stat" id="s-decoded">-</div><div class="statlabel">成功解碼次數</div></div>
+    <div class="dash-toolbar">
+      <div class="help">可拖曳區塊，或用箭頭調整總覽區塊的順序；排列會自動記住。</div>
+      <div class="spacer"></div>
+      <button class="ghost" id="dash-reset-btn" onclick="resetDashOrder()" style="display:none">恢復預設</button>
+      <button class="ghost" id="dash-edit-btn" onclick="toggleDashEdit()">自訂排列</button>
     </div>
-    <div class="grid g2">
-      <div class="card"><h2>IOTRouter ET2200 閘道</h2><div id="gw-info" class="kv"><div>狀態</div><div>載入中…</div></div></div>
-      <div class="card"><h2>MQTT / Home Assistant Discovery</h2><div id="mqtt-info" class="kv"></div>
+    <div id="dash-blocks" class="dash-grid">
+      <div class="card dash-block dash-span-3" data-dash-id="stat-devices"><div class="stat" id="s-devices">-</div><div class="statlabel">RS485 裝置</div></div>
+      <div class="card dash-block dash-span-3" data-dash-id="stat-regs"><div class="stat" id="s-regs">-</div><div class="statlabel">已啟用寄存器 → 實體</div></div>
+      <div class="card dash-block dash-span-3" data-dash-id="stat-frames"><div class="stat" id="s-frames">-</div><div class="statlabel">已接收 RTU 幀</div></div>
+      <div class="card dash-block dash-span-3" data-dash-id="stat-decoded"><div class="stat" id="s-decoded">-</div><div class="statlabel">成功解碼次數</div></div>
+      <div class="card dash-block dash-span-6" data-dash-id="gateway"><h2>IOTRouter ET2200 閘道</h2><div id="gw-info" class="kv"><div>狀態</div><div>載入中…</div></div></div>
+      <div class="card dash-block dash-span-6" data-dash-id="mqtt"><h2>MQTT / Home Assistant Discovery</h2><div id="mqtt-info" class="kv"></div>
         <div class="help" style="margin-top:8px">實體透過 MQTT Discovery 發佈；每條啟用的寄存器產生一個感測器實體。</div></div>
+      <div class="card dash-block dash-span-12" data-dash-id="heartbeat">
+        <div class="row"><h2 style="margin:0">ET2200 串口心跳（RS485 採集指令）</h2><div class="spacer"></div>
+          <button class="ghost" data-collapse-toggle="heartbeat" onclick="toggleCollapsed('heartbeat')">收摺 ▴</button></div>
+        <div id="hb-box" class="small muted" data-collapse-content="heartbeat" style="margin-top:8px">載入中…</div>
+      </div>
+      <div class="card dash-block dash-span-12" data-dash-id="sockets">
+        <div class="row"><h2 style="margin:0">ET2200 網路連線（Socket 出口）</h2><div class="spacer"></div>
+          <button class="ghost" data-collapse-toggle="sockets" onclick="toggleCollapsed('sockets')">收摺 ▴</button></div>
+        <div id="sock-box" class="small muted" data-collapse-content="sockets" style="margin-top:8px">載入中…</div>
+      </div>
+      <div class="card dash-block dash-span-12" data-dash-id="raw-frames">
+        <div class="row"><h2 style="margin:0">最近收到的原始幀</h2><div class="spacer"></div>
+          <button class="ghost" id="frames-toggle" data-collapse-toggle="raw-frames" onclick="toggleCollapsed('raw-frames')">展開 ▾</button></div>
+        <div id="frames-box" class="small muted" data-collapse-content="raw-frames" style="display:none;margin-top:8px">尚無資料</div>
+      </div>
     </div>
-    <div class="card"><h2>ET2200 串口心跳（RS485 採集指令）</h2><div id="hb-box" class="small muted">載入中…</div></div>
-    <div class="card"><h2>ET2200 網路連線（Socket 出口）</h2><div id="sock-box" class="small muted">載入中…</div></div>
-    <div class="card"><div class="row"><h2 style="margin:0">最近收到的原始幀</h2><div class="spacer"></div>
-      <button class="ghost" id="frames-toggle" onclick="toggleFrames()">展開 ▾</button></div>
-      <div id="frames-box" class="small muted" style="display:none;margin-top:8px">尚無資料</div></div>
   </section>
 
   <!-- ================= DEVICES ================= -->
@@ -161,13 +194,11 @@ html.dark .toast{background:#e2ebf4;color:#111820}
   <!-- ================= 調適 ================= -->
   <section id="tab-debug" class="tab">
     <div class="card"><h2>RS485 裝置調適（Modbus RTU 指令）</h2>
-      <div class="help">選擇裝置後，輸入框會自動帶入目前的<b>站號（HEX）加一個空格</b>；接著輸入寄存器的 HEX 資料即可。<br>
-      送出時系統會檢查 HEX、必要時自動補上或去掉重複的站號，並自動補上 CRC。<br>
-      例：選 SHT30（站號 02）→ 輸入 <span class="mono">04 00 00 00 02 71 F8</span>，或只輸入 <span class="mono">04 00 00 00 02</span>（CRC 會自動補）。<br>
+      <div class="help">選擇目標裝置後輸入 Modbus RTU 的 HEX 指令即可。送出時系統會檢查 HEX，必要時自動補上站號或 CRC。<br>
       指令走 ET2200 的 MQTT sub 主題（與本機輪詢同一條路），不需串口心跳；需要 ET2200 至少有一條已啟用的 MQTT Socket 連線。</div>
       <div class="formgrid">
-        <label class="f">目標裝置（選取後自動帶入站號）<select id="dbg-dev" onchange="debugDeviceChanged()"><option value="">— 自訂（不帶站號）—</option></select></label>
-        <label class="f" style="grid-column:1/-1">RTU 指令 HEX（站號已帶入）<input id="dbg-hex" class="mono" placeholder="02 04 00 00 00 02 71 F8" style="width:100%"></label>
+        <label class="f">目標裝置（可選；未含站號時使用此站號）<select id="dbg-dev" onchange="debugDeviceChanged()"><option value="">— 自訂（不帶站號）—</option></select></label>
+        <label class="f" style="grid-column:1/-1">RTU 指令 HEX<input id="dbg-hex" class="mono" style="width:100%"></label>
       </div>
       <div class="row" style="margin-top:10px"><button class="primary" onclick="sendDebugHex()">送出</button><span class="help" id="dbg-msg"></span></div>
       <div class="sec">送出與回報視窗（只會顯示送出後收到的資料）</div>
@@ -195,17 +226,21 @@ html.dark .toast{background:#e2ebf4;color:#111820}
 
   <!-- ================= TEST ================= -->
   <section id="tab-test" class="tab">
-    <div class="card"><h2>即時數值</h2><div id="values-box" class="small muted">尚無資料</div></div>
     <div class="card"><h2>RTU 幀測試（HTTP ingest）</h2>
-      <div class="help">輸入 Modbus RTU 回應幀的 HEX（含 CRC）。可用來驗證寄存器解碼，不需要實體裝置。<br>
-      實際回報幀範例（SHT30 站號 02，功能碼 04，2 個寄存器）：<span class="mono">020404010C027DC83A</span> → 26.8 °C / 63.7 %RH</div>
+      <div class="help">輸入 Modbus RTU 回應幀的 HEX（含 CRC）。可用來驗證寄存器解碼，不需要實體裝置。</div>
       <div class="row" style="margin-top:8px">
-        <input id="ingest-hex" class="mono" style="flex:1;min-width:320px" placeholder="020404010C027DC83A" value="020404010C027DC83A">
+        <input id="ingest-hex" class="mono" style="flex:1;min-width:320px">
         <button class="primary" onclick="doIngest()">解碼此幀</button>
       </div>
       <pre class="out" id="ingest-out">尚未測試</pre>
     </div>
-    <div class="card"><h2>最近幀記錄</h2><div id="frames-box2" class="small muted">尚無資料</div></div>
+    <div class="card">
+      <div class="row"><h2 style="margin:0">最近幀記錄</h2><div class="spacer"></div>
+        <button class="ghost" id="rec-toggle-btn" onclick="toggleRecordPanel()">紀錄設定 ▾</button>
+        <button class="ghost" id="frames2-toggle" data-collapse-toggle="frames2" onclick="toggleCollapsed('frames2')">收摺 ▴</button></div>
+      <div id="frames-box2" class="small muted" data-collapse-content="frames2" style="margin-top:8px">尚無資料</div>
+      <div id="rec-panel" class="rec-panel hidden"></div>
+    </div>
   </section>
 
   <!-- ================= SETTINGS ================= -->
@@ -384,10 +419,18 @@ html.dark .toast{background:#e2ebf4;color:#111820}
 <script>
 "use strict";
 let STATUS = null, DEVICES = [], TYPES = [], DCLASSES = [], SCLASSES = [];
-let FRAMES_OPEN = false;
 const OPEN_REGS = new Set();
+const DASH_DEFAULT = ["stat-devices","stat-regs","stat-frames","stat-decoded","gateway","mqtt","heartbeat","sockets","raw-frames"];
+const COLLAPSE_DEFAULT = { "heartbeat": false, "sockets": false, "raw-frames": true, "frames2": false };
+let COLLAPSED = Object.assign({}, COLLAPSE_DEFAULT);
+try { COLLAPSED = Object.assign(COLLAPSED, JSON.parse(localStorage.getItem("et2200_dash_collapsed") || "{}")); } catch (e) {}
+const DEVLOG_COLLAPSED = new Set();
+try { (JSON.parse(localStorage.getItem("et2200_devlog_collapsed") || "[]") || []).forEach(x => DEVLOG_COLLAPSED.add(x)); } catch (e) {}
+let DASH_EDIT = false, DASH_DRAG_ID = null;
+let REC_PANEL_OPEN = false;
+try { REC_PANEL_OPEN = localStorage.getItem("et2200_rec_panel_open") === "1"; } catch (e) {}
 /* ---------- v1.0: theme & language ---------- */
-const I18N_EN = {"總覽": "Overview", "RS485 裝置": "RS485 devices", "網路介面": "Network", "串口": "UART", "網路連線": "Sockets", "IO 邏輯": "IO logic", "系統": "System", "調適": "Commissioning", "測試 / 即時資料": "Test / live data", "設定": "Settings", "清除": "Clear", "已啟用寄存器 → 實體": "Enabled registers → entities", "已接收 RTU 幀": "RTU frames received", "成功解碼次數": "Successful decodes", "IOTRouter ET2200 閘道": "IOTRouter ET2200 gateway", "狀態": "Status", "載入中…": "Loading…", "ET2200 串口心跳（RS485 採集指令）": "ET2200 serial heartbeat (RS485 poll commands)", "ET2200 網路連線（Socket 出口）": "ET2200 sockets", "最近收到的原始幀": "Recent raw frames", "展開 ▾": "Expand ▾", "收摺 ▴": "Collapse ▴", "尚無資料": "No data yet", "＋ 新增 RS485 裝置": "+ Add RS485 device", "RS485 裝置調適（Modbus RTU 指令）": "RS485 commissioning (Modbus RTU command)", "送出": "Send", "送出與回報視窗（只會顯示送出後收到的資料）": "Send / response window (only data received after sending)", "尚未送出": "Not sent yet", "本機裝置定義：修改站號": "Local device definition: change slave ID", "裝置": "Device", "新站號 (1–247)": "New slave ID (1–247)", "更新本機裝置站號": "Update local slave ID", "波特率": "Baud rate", "資料位": "Data bits", "停止位": "Stop bits", "校驗": "Parity", "無校驗": "None", "奇校驗": "Odd", "偶校驗": "Even", "分幀間隔 (ms)": "Inter-frame gap (ms)", "儲存 ET2200 串口參數": "Save ET2200 UART settings", "即時數值": "Live values", "RTU 幀測試（HTTP ingest）": "RTU frame test (HTTP ingest)", "解碼此幀": "Decode this frame", "尚未測試": "Not tested yet", "最近幀記錄": "Recent frames", "Discovery 設定": "Discovery settings", "儲存設定": "Save settings", "內建 TCP / UDP 接收（選用）": "Built-in TCP / UDP receivers (optional)", "啟用 TCP 接收": "Enable TCP receiver", "啟用 UDP 接收": "Enable UDP receiver", "TCP 端口": "TCP port", "UDP 端口": "UDP port", "說明": "Notes", "MQTT 用戶端設定": "MQTT client settings", "重新讀取": "Reload", "啟用 MQTT 用戶端": "Enable MQTT client", "否（停用）": "No (disabled)", "是": "Yes", "否": "No", "Broker 主機": "Broker host", "Broker 埠": "Broker port", "用戶名": "Username", "儲存 MQTT 設定": "Save MQTT settings", "網路介面（ET2200 原始設定）": "Network (ET2200 raw settings)", "基礎": "Base", "乙太網": "Ethernet", "串口設定（ET2200 原始設定）": "UART settings (ET2200 raw settings)", "心跳（採集指令）": "Heartbeat (poll commands)", "IO 設定（ET2200 原始設定）": "IO settings (ET2200 raw settings)", "網路連線 / Socket 出口（ET2200 原始設定）": "Sockets (ET2200 raw settings)", "IO 邏輯（8 組）": "IO logic (8 rules)", "系統資訊": "System info", "固件更新": "Firmware update", "上傳並更新": "Upload & update", "尚未上傳": "Not uploaded", "設備密碼": "Device password", "變更密碼": "Change password", "系統命令": "System commands", "重啟 ET2200": "Reboot ET2200", "重啟 add-on": "Restart add-on", "恢復出廠設定": "Factory reset", "已連線": "Connected", "未連線": "Disconnected", "已啟用": "Enabled", "未啟用": "Not enabled", "正常": "OK", "無法連線": "Unreachable", "啟用中": "Enabled", "停用": "Disabled", "編輯 / 寄存器": "Edit / registers", "重新產生實體": "Regenerate entities", "刪除": "Delete", "最新寄存器資料（自動捲動）": "Latest register data (auto-scroll)", "目標裝置（選取後自動帶入站號）": "Target device (fills slave ID automatically)", "RTU 指令 HEX（站號已帶入）": "RTU command HEX (slave ID prefilled)", "— 自訂（不帶站號）—": "— Custom (no slave ID) —", "輪詢週期（秒）": "Poll interval (s)", "本機輪詢（add-on 主動讀取）": "Local polling (add-on reads registers)", "要輪詢的寄存器 key（逗號分隔；空白＝全部啟用）": "Registers to poll (comma-separated keys; blank = all enabled)", "從站位址 (1–247)": "Slave address (1–247)", "起始暫存器（留空＝自動學習）": "Start register (blank = auto learn)", "製造商": "Manufacturer", "型號": "Model", "名稱": "Name", "啟用": "Enable", "寄存器表": "Register table", "關閉": "Close", "取消": "Cancel", "儲存並產生實體": "Save & create entities", "＋ 新增寄存器": "+ Add register", "最後解碼": "Last decoded", "從站": "Slave", "起始": "Start", "已連線 MQTT": "MQTT connected", "未連線 MQTT": "MQTT offline", "已更新站號": "Slave ID updated", "已送出調適指令": "Commissioning command sent", "尚未收到回報…": "No response received yet…", "已停用（不使用 MQTT，也不自動搜尋）": "Disabled (no MQTT, no auto-discovery)", "本機輪詢（是否啟用、輪詢秒數、要輪詢哪些寄存器）現在改在「RS485 裝置」各自裝置的編輯視窗內設定。": "Local polling (enable, interval, registers) is now configured inside each RS485 device's editor.", "送出中…": "Sending…", "送出失敗：": "Send failed: ", "失敗：": "Failed: ", "錯誤：": "Error: ", "ID（小寫英文 / 數字 / 底線）": "ID (lowercase letters / digits / underscore)", "裝置資訊": "Device information", "寄存器表（每條寄存器 → 一個 HA 感測器實體）": "Register table (each register → one HA sensor entity)"};
+const I18N_EN = {"總覽": "Overview", "RS485 裝置": "RS485 devices", "網路介面": "Network", "串口": "UART", "網路連線": "Sockets", "IO 邏輯": "IO logic", "系統": "System", "調適": "Commissioning", "測試 / 即時資料": "Test / live data", "設定": "Settings", "清除": "Clear", "已啟用寄存器 → 實體": "Enabled registers → entities", "已接收 RTU 幀": "RTU frames received", "成功解碼次數": "Successful decodes", "IOTRouter ET2200 閘道": "IOTRouter ET2200 gateway", "狀態": "Status", "載入中…": "Loading…", "ET2200 串口心跳（RS485 採集指令）": "ET2200 serial heartbeat (RS485 poll commands)", "ET2200 網路連線（Socket 出口）": "ET2200 sockets", "最近收到的原始幀": "Recent raw frames", "展開 ▾": "Expand ▾", "收摺 ▴": "Collapse ▴", "尚無資料": "No data yet", "＋ 新增 RS485 裝置": "+ Add RS485 device", "RS485 裝置調適（Modbus RTU 指令）": "RS485 commissioning (Modbus RTU command)", "送出": "Send", "送出與回報視窗（只會顯示送出後收到的資料）": "Send / response window (only data received after sending)", "尚未送出": "Not sent yet", "本機裝置定義：修改站號": "Local device definition: change slave ID", "裝置": "Device", "新站號 (1–247)": "New slave ID (1–247)", "更新本機裝置站號": "Update local slave ID", "波特率": "Baud rate", "資料位": "Data bits", "停止位": "Stop bits", "校驗": "Parity", "無校驗": "None", "奇校驗": "Odd", "偶校驗": "Even", "分幀間隔 (ms)": "Inter-frame gap (ms)", "儲存 ET2200 串口參數": "Save ET2200 UART settings", "即時數值": "Live values", "RTU 幀測試（HTTP ingest）": "RTU frame test (HTTP ingest)", "解碼此幀": "Decode this frame", "尚未測試": "Not tested yet", "最近幀記錄": "Recent frames", "Discovery 設定": "Discovery settings", "儲存設定": "Save settings", "內建 TCP / UDP 接收（選用）": "Built-in TCP / UDP receivers (optional)", "啟用 TCP 接收": "Enable TCP receiver", "啟用 UDP 接收": "Enable UDP receiver", "TCP 端口": "TCP port", "UDP 端口": "UDP port", "說明": "Notes", "MQTT 用戶端設定": "MQTT client settings", "重新讀取": "Reload", "啟用 MQTT 用戶端": "Enable MQTT client", "否（停用）": "No (disabled)", "是": "Yes", "否": "No", "Broker 主機": "Broker host", "Broker 埠": "Broker port", "用戶名": "Username", "儲存 MQTT 設定": "Save MQTT settings", "網路介面（ET2200 原始設定）": "Network (ET2200 raw settings)", "基礎": "Base", "乙太網": "Ethernet", "串口設定（ET2200 原始設定）": "UART settings (ET2200 raw settings)", "心跳（採集指令）": "Heartbeat (poll commands)", "IO 設定（ET2200 原始設定）": "IO settings (ET2200 raw settings)", "網路連線 / Socket 出口（ET2200 原始設定）": "Sockets (ET2200 raw settings)", "IO 邏輯（8 組）": "IO logic (8 rules)", "系統資訊": "System info", "固件更新": "Firmware update", "上傳並更新": "Upload & update", "尚未上傳": "Not uploaded", "設備密碼": "Device password", "變更密碼": "Change password", "系統命令": "System commands", "重啟 ET2200": "Reboot ET2200", "重啟 add-on": "Restart add-on", "恢復出廠設定": "Factory reset", "已連線": "Connected", "未連線": "Disconnected", "已啟用": "Enabled", "未啟用": "Not enabled", "正常": "OK", "無法連線": "Unreachable", "啟用中": "Enabled", "停用": "Disabled", "編輯 / 寄存器": "Edit / registers", "重新產生實體": "Regenerate entities", "刪除": "Delete", "最新寄存器資料（自動捲動）": "Latest register data (auto-scroll)", "目標裝置（選取後自動帶入站號）": "Target device (fills slave ID automatically)", "RTU 指令 HEX（站號已帶入）": "RTU command HEX (slave ID prefilled)", "— 自訂（不帶站號）—": "— Custom (no slave ID) —", "輪詢週期（秒）": "Poll interval (s)", "本機輪詢（add-on 主動讀取）": "Local polling (add-on reads registers)", "要輪詢的寄存器 key（逗號分隔；空白＝全部啟用）": "Registers to poll (comma-separated keys; blank = all enabled)", "從站位址 (1–247)": "Slave address (1–247)", "起始暫存器（留空＝自動學習）": "Start register (blank = auto learn)", "製造商": "Manufacturer", "型號": "Model", "名稱": "Name", "啟用": "Enable", "寄存器表": "Register table", "關閉": "Close", "取消": "Cancel", "儲存並產生實體": "Save & create entities", "＋ 新增寄存器": "+ Add register", "最後解碼": "Last decoded", "從站": "Slave", "起始": "Start", "已連線 MQTT": "MQTT connected", "未連線 MQTT": "MQTT offline", "已更新站號": "Slave ID updated", "已送出調適指令": "Commissioning command sent", "尚未收到回報…": "No response received yet…", "已停用（不使用 MQTT，也不自動搜尋）": "Disabled (no MQTT, no auto-discovery)", "本機輪詢（是否啟用、輪詢秒數、要輪詢哪些寄存器）現在改在「RS485 裝置」各自裝置的編輯視窗內設定。": "Local polling (enable, interval, registers) is now configured inside each RS485 device's editor.", "送出中…": "Sending…", "送出失敗：": "Send failed: ", "失敗：": "Failed: ", "錯誤：": "Error: ", "ID（小寫英文 / 數字 / 底線）": "ID (lowercase letters / digits / underscore)", "裝置資訊": "Device information", "寄存器表（每條寄存器 → 一個 HA 感測器實體）": "Register table (each register → one HA sensor entity)", "自訂排列": "Customize layout", "完成排列": "Done arranging", "恢復預設": "Reset to default", "可拖曳區塊，或用箭頭調整總覽區塊的順序；排列會自動記住。": "Drag blocks or use the arrows to reorder the overview; the layout is saved automatically.", "⠿ 拖曳排序": "⠿ Drag to reorder", "↑ 上移": "↑ Up", "↓ 下移": "↓ Down", "最新寄存器資料": "Latest register data", "紀錄設定 ▾": "Record settings ▾", "紀錄設定 ▴": "Record settings ▴", "是否紀錄資料": "Record data", "僅記錄以下 RS485 裝置的資料": "Only record data for these RS485 devices", "已恢復預設排列": "Default layout restored", "儲存紀錄設定失敗: ": "Failed to save record settings: ", "關閉後只停止新增「最近幀記錄」與裝置資料紀錄，仍會持續解碼與發佈狀態。": "When off, new recent frames and device data logs stop being recorded; decoding and state publishing continue.", "目前沒有已設定或已收到的 RS485 裝置": "No configured or received RS485 devices yet"};
 const ZHCN_CHARS = {"斷": "断", "優": "优", "驗": "验", "較": "较", "線": "线", "設": "设", "刪": "删", "隱": "隐", "號": "号", "載": "载", "範": "范", "沒": "没", "轉": "转", "礎": "础", "採": "采", "個": "个", "負": "负", "帳": "帐", "題": "题", "點": "点", "階": "阶", "週": "周", "兩": "两", "結": "结", "並": "并", "適": "适", "韌": "韧", "試": "试", "見": "见", "狀": "状", "複": "复", "錯": "错", "額": "额", "際": "际", "輸": "输", "顯": "显", "間": "间", "項": "项", "內": "内", "則": "则", "尋": "寻", "隨": "随", "讀": "读", "冊": "册", "補": "补", "態": "态", "製": "制", "長": "长", "網": "网", "輪": "轮", "處": "处", "進": "进", "謹": "谨", "靜": "静", "識": "识", "遠": "远", "預": "预", "規": "规", "標": "标", "頁": "页", "嘗": "尝", "綴": "缀", "換": "换", "覽": "览", "欄": "栏", "動": "动", "機": "机", "說": "说", "關": "关", "記": "记", "證": "证", "現": "现", "來": "来", "佈": "布", "電": "电", "於": "于", "檔": "档", "議": "议", "摺": "折", "時": "时", "無": "无", "須": "须", "選": "选", "備": "备", "語": "语", "詢": "询", "裡": "里", "縮": "缩", "與": "与", "對": "对", "學": "学", "溫": "温", "擴": "扩", "會": "会", "產": "产", "組": "组", "廠": "厂", "單": "单", "響": "响", "應": "应", "暫": "暂", "圍": "围", "誤": "误", "裝": "装", "啟": "启", "傳": "传", "義": "义", "錄": "录", "報": "报", "體": "体", "測": "测", "聽": "听", "實": "实", "嗎": "吗", "圓": "圆", "請": "请", "變": "变", "寫": "写", "戶": "户", "過": "过", "輯": "辑", "數": "数", "幀": "帧", "攜": "携", "條": "条", "擬": "拟", "後": "后", "協": "协", "資": "资", "為": "为", "雙": "双", "連": "连", "徑": "径", "檢": "检", "發": "发", "總": "总", "編": "编", "捲": "卷", "憶": "忆", "訊": "讯", "這": "这", "統": "统", "熱": "热", "視": "视", "儲": "储", "閘": "闸", "級": "级", "開": "开", "敗": "败", "訂": "订", "閱": "阅", "擇": "择", "習": "习", "將": "将", "閾": "阈", "監": "监", "確": "确", "參": "参", "帶": "带", "復": "复", "邏": "逻", "離": "离", "稱": "称", "類": "类", "註": "注", "從": "从", "調": "调", "碼": "码", "閉": "闭", "別": "别"};
 
 let UI_LANG = "zh-TW";
@@ -431,11 +474,84 @@ function initAppearance() {
   const mo = new MutationObserver(() => { if (window._i18nTick) return; window._i18nTick = true; requestAnimationFrame(() => { window._i18nTick = false; applyLanguage(); }); });
   mo.observe(document.body, {childList:true, subtree:true, characterData:true});
 }
-function toggleFrames() {
-  FRAMES_OPEN = !FRAMES_OPEN;
-  const box = $("frames-box"), btn = $("frames-toggle");
-  if (box) box.style.display = FRAMES_OPEN ? "block" : "none";
-  if (btn) btn.textContent = FRAMES_OPEN ? "收摺 ▴" : "展開 ▾";
+function saveCollapsed() { try { localStorage.setItem("et2200_dash_collapsed", JSON.stringify(COLLAPSED)); } catch (e) {} }
+function applyCollapsedState() {
+  document.querySelectorAll("[data-collapse-content]").forEach(box => {
+    const key = box.getAttribute("data-collapse-content");
+    box.style.display = COLLAPSED[key] ? "none" : "block";
+  });
+  document.querySelectorAll("[data-collapse-toggle]").forEach(btn => {
+    const key = btn.getAttribute("data-collapse-toggle");
+    btn.textContent = COLLAPSED[key] ? "展開 ▾" : "收摺 ▴";
+    const block = btn.closest(".dash-block"); if (block) block.classList.toggle("is-collapsed", !!COLLAPSED[key]);
+  });
+}
+function toggleCollapsed(key) { COLLAPSED[key] = !COLLAPSED[key]; saveCollapsed(); applyCollapsedState(); }
+function getDashBlocks() { return Array.from(document.querySelectorAll("#dash-blocks > [data-dash-id]")); }
+function applyDashOrder(order) {
+  const wrap = $("dash-blocks"); if (!wrap) return;
+  const blocks = getDashBlocks(); const byId = new Map(blocks.map(b => [b.dataset.dashId, b])); const seen = new Set();
+  (order || []).forEach(id => { if (byId.has(id) && !seen.has(id)) { wrap.appendChild(byId.get(id)); seen.add(id); } });
+  DASH_DEFAULT.forEach(id => { if (byId.has(id) && !seen.has(id)) { wrap.appendChild(byId.get(id)); seen.add(id); } });
+}
+function saveDashOrder() { try { localStorage.setItem("et2200_dash_order", JSON.stringify(getDashBlocks().map(b => b.dataset.dashId))); } catch (e) {} }
+function addDashHandles() {
+  getDashBlocks().forEach(b => {
+    if (b.querySelector(":scope > .dash-handle")) return;
+    const h = document.createElement("div"); h.className = "dash-handle";
+    h.innerHTML = `<span>⠿ 拖曳排序</span><div class="spacer"></div><button class="ghost" onclick="moveDashBlock('${esc(b.dataset.dashId)}',-1)">↑ 上移</button><button class="ghost" onclick="moveDashBlock('${esc(b.dataset.dashId)}',1)">↓ 下移</button>`;
+    b.prepend(h);
+  });
+}
+function cleanupDashDrag() { DASH_DRAG_ID = null; getDashBlocks().forEach(x => x.classList.remove("dragging","drag-over")); }
+function initDashboardLayout() {
+  let saved = null; try { saved = JSON.parse(localStorage.getItem("et2200_dash_order") || "null"); } catch (e) {}
+  if (Array.isArray(saved)) applyDashOrder(saved);
+  addDashHandles(); applyCollapsedState();
+  const wrap = $("dash-blocks"); if (!wrap) return;
+  wrap.addEventListener("dragstart", e => {
+    if (!DASH_EDIT) return;
+    if (e.target.closest && e.target.closest("button,input,select,textarea,a")) { e.preventDefault(); return; }
+    const b = e.target.closest && e.target.closest("[data-dash-id]"); if (!b) return;
+    DASH_DRAG_ID = b.dataset.dashId; e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", DASH_DRAG_ID); } catch (x) {}
+    b.classList.add("dragging");
+  });
+  wrap.addEventListener("dragover", e => {
+    if (!DASH_EDIT || !DASH_DRAG_ID) return;
+    const b = e.target.closest && e.target.closest("[data-dash-id]"); if (!b || b.dataset.dashId === DASH_DRAG_ID) return;
+    e.preventDefault(); getDashBlocks().forEach(x => x.classList.remove("drag-over")); b.classList.add("drag-over");
+  });
+  wrap.addEventListener("drop", e => {
+    if (!DASH_EDIT || !DASH_DRAG_ID) return; e.preventDefault();
+    const target = e.target.closest && e.target.closest("[data-dash-id]");
+    const src = getDashBlocks().find(b => b.dataset.dashId === DASH_DRAG_ID);
+    if (src && target && src !== target) {
+      const r = target.getBoundingClientRect();
+      if (e.clientY > r.top + r.height / 2) target.after(src); else target.before(src);
+      saveDashOrder();
+    }
+    cleanupDashDrag();
+  });
+  wrap.addEventListener("dragend", cleanupDashDrag);
+}
+function moveDashBlock(id, dir) {
+  const blocks = getDashBlocks(); const i = blocks.findIndex(b => b.dataset.dashId === id); if (i < 0) return;
+  const j = i + dir; if (j < 0 || j >= blocks.length) return;
+  const cur = blocks[i], other = blocks[j];
+  if (dir < 0) other.before(cur); else other.after(cur);
+  saveDashOrder();
+}
+function toggleDashEdit() {
+  DASH_EDIT = !DASH_EDIT; const tab = $("tab-dash"); if (tab) tab.classList.toggle("dash-edit", DASH_EDIT);
+  getDashBlocks().forEach(b => { b.draggable = DASH_EDIT; });
+  const btn = $("dash-edit-btn"); if (btn) btn.textContent = DASH_EDIT ? "完成排列" : "自訂排列";
+  const rb = $("dash-reset-btn"); if (rb) rb.style.display = DASH_EDIT ? "" : "none";
+  cleanupDashDrag();
+}
+function resetDashOrder() {
+  try { localStorage.removeItem("et2200_dash_order"); } catch (e) {}
+  applyDashOrder(DASH_DEFAULT); saveDashOrder(); toast("已恢復預設排列");
 }
 function onRegToggle(id, open) {
   if (open) OPEN_REGS.add(id); else OPEN_REGS.delete(id);
@@ -509,13 +625,18 @@ async function loadDevices() {
         <button class="danger" onclick="deleteDevice('${esc(d.id)}')">刪除</button>
         <span class="muted small">${last ? ("最後解碼 " + ts(last.ts) + " ・ " + last.frame) : ""}</span>
       </div>
-      </div><div class="devlog"><div class="devlog-title">最新寄存器資料（自動捲動）</div><div class="devlog-body">${loghtml}</div></div></div>
+      </div><div class="devlog${DEVLOG_COLLAPSED.has(d.id) ? " collapsed" : ""}"><div class="devlog-title"><span>最新寄存器資料</span><button class="ghost devlog-toggle" onclick="toggleDevlog('${esc(d.id)}')">${DEVLOG_COLLAPSED.has(d.id) ? "展開 ▾" : "收摺 ▴"}</button></div><div class="devlog-body"${DEVLOG_COLLAPSED.has(d.id) ? ' style="display:none"' : ""}>${loghtml}</div></div></div>
     </div>`;
   }).join("");
   box.querySelectorAll(".devlog-body").forEach(el => { el.scrollTop = el.scrollHeight; });
   fillDebugDevices();
 }
 
+function toggleDevlog(id) {
+  if (DEVLOG_COLLAPSED.has(id)) DEVLOG_COLLAPSED.delete(id); else DEVLOG_COLLAPSED.add(id);
+  try { localStorage.setItem("et2200_devlog_collapsed", JSON.stringify(Array.from(DEVLOG_COLLAPSED))); } catch (e) {}
+  loadDevices();
+}
 function renderStatus() {
   const s = STATUS; if (!s) return;
   $("ver").textContent = "v" + s.version;
@@ -587,10 +708,8 @@ function renderStatus() {
   $("frames-box").innerHTML = f.length ? `<table><thead><tr><th>時間</th><th>來源</th><th>HEX</th><th>結果</th></tr></thead><tbody>` + f.map(x => `<tr><td>${ts(x.ts)}</td><td>${esc(x.via)}${x.topic ? " " + esc(x.topic) : ""}</td><td class="mono">${esc(x.hex)}</td><td>${x.ok ? '<span class="pill ok">解碼</span>' : '<span class="pill bad">' + esc(x.error) + "</span>"}</td></tr>`).join("") + "</tbody></table>" : '<span class="muted">尚無資料</span>';
   $("frames-box2").innerHTML = $("frames-box").innerHTML;
 
-  const lv = s.last_values || {};
-  const entries = Object.entries(lv);
-  $("values-box").innerHTML = entries.length ? entries.map(([id, o]) => `<div style="margin-bottom:6px"><b>${esc(id)}</b> <span class="muted">${ts(o.ts)}</span> ・ ${esc(o.frame)}<div class="values">${Object.entries(o.values || {}).map(([k, v]) => `<div class="value"><b>${esc(fmtVal(v))}</b>${esc(k)}</div>`).join("")}</div></div>`).join("") : '<span class="muted">尚未收到資料</span>';
   updateDebugOutput();
+  renderRecordPanel();
 }
 function parseReq(hex) {
   if (!hex || hex.length < 8) return null;
@@ -678,6 +797,37 @@ async function doIngest() {
   try { const r = await api("api/ingest", {method: "POST", body: JSON.stringify({hex})}); $("ingest-out").textContent = JSON.stringify(r.result, null, 2); if (r.ok) loadAll(); else toast("解碼失敗: " + (r.result.error || ""), true); }
   catch (e) { $("ingest-out").textContent = "錯誤: " + e.message; }
 }
+function toggleRecordPanel() {
+  REC_PANEL_OPEN = !REC_PANEL_OPEN;
+  try { localStorage.setItem("et2200_rec_panel_open", REC_PANEL_OPEN ? "1" : "0"); } catch (e) {}
+  renderRecordPanel();
+}
+function renderRecordPanel() {
+  const p = $("rec-panel"), btn = $("rec-toggle-btn"); if (!p) return;
+  p.classList.toggle("hidden", !REC_PANEL_OPEN);
+  if (btn) btn.textContent = REC_PANEL_OPEN ? "紀錄設定 ▴" : "紀錄設定 ▾";
+  if (!REC_PANEL_OPEN) return;
+  const s = (STATUS && STATUS.settings) || {};
+  const enabled = s.frame_record_enabled !== false;
+  const excl = new Set((s.frame_record_exclude_slaves || []).map(Number));
+  const seen = new Map();
+  (DEVICES || []).forEach(d => { const n = Number(d.slave_id); if (Number.isFinite(n) && !seen.has(n)) seen.set(n, { name: d.name, known: true }); });
+  ((STATUS && STATUS.frame_slaves) || []).forEach(x => { const n = Number(x); if (Number.isFinite(n) && !seen.has(n)) seen.set(n, { name: "站號 " + n + "（未設定）", known: false }); });
+  const rows = Array.from(seen.entries()).sort((a, b) => a[0] - b[0]).map(([n, info]) => {
+    const label = info.known ? esc(info.name) + "（站號 " + n + "）" : esc(info.name);
+    return `<label class="${info.known ? "" : "unknown"}"><input type="checkbox" class="rec-slave" value="${n}" ${excl.has(n) ? "" : "checked"} ${enabled ? "" : "disabled"} onchange="saveRecordSettings()"> ${label}</label>`;
+  }).join("");
+  p.innerHTML = `<div class="row"><label class="small"><input type="checkbox" id="rec-enabled" ${enabled ? "checked" : ""} onchange="saveRecordSettings()"> <b>是否紀錄資料</b></label><span class="help">關閉後只停止新增「最近幀記錄」與裝置資料紀錄，仍會持續解碼與發佈狀態。</span></div>
+    <div class="sec" style="margin:10px 0 4px">僅記錄以下 RS485 裝置的資料</div>
+    <div class="rec-device-list">${rows || '<span class="muted small">目前沒有已設定或已收到的 RS485 裝置</span>'}</div>`;
+}
+async function saveRecordSettings() {
+  const enabled = $("rec-enabled") ? $("rec-enabled").checked : true;
+  const excl = [];
+  document.querySelectorAll("#rec-panel .rec-slave").forEach(c => { if (!c.checked) excl.push(Number(c.value)); });
+  try { await api("api/frame-record", { method: "POST", body: JSON.stringify({ enabled, exclude_slaves: excl }) }); await loadAll(); }
+  catch (e) { toast("儲存紀錄設定失敗: " + e.message, true); }
+}
 async function saveSettings() {
   const body = {
     discovery_prefix: $("set-dp").value, node_prefix: $("set-np").value, mqtt_topics: $("set-topics").value,
@@ -700,7 +850,6 @@ function debugDeviceChanged() {
   window._dbgLastDev = $("dbg-dev").value;
   const d = DEVICES.find(x => x.id === window._dbgLastDev);
   if (!d) return;
-  $("dbg-hex").value = String(d.slave_id).padStart(2, "0").toUpperCase() + " ";
   $("dbg2-dev").value = d.id; $("dbg2-slave").value = d.slave_id;
 }
 function fillDebugUart() {
@@ -721,7 +870,6 @@ async function sendDebugHex() {
     const r = await api("api/debug/modbus", {method: "POST", body: JSON.stringify({hex: txt, slave: dev ? dev.slave_id : null})});
     if (!r.ok) { $("dbg-msg").textContent = "失敗：" + (r.error || ""); window._debugSince = null; $("dbg-out").textContent = "送出失敗：" + (r.error || ""); return; }
     window._debugRequest = r.sent_hex || r.request;
-    $("dbg-hex").value = window._debugRequest;
     $("dbg-msg").textContent = "已送出 → 等待回報…";
     await loadAll();
     updateDebugOutput();
@@ -766,6 +914,7 @@ async function saveDebugUart() {
 
 (async function init() {
   initAppearance();
+  initDashboardLayout();
   try { await loadMeta(); } catch (e) { toast(e.message, true); }
   await loadAll();
   setInterval(loadAll, 4000);

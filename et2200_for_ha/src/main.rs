@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.0.0";
+const VERSION: &str = "2.1.0";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -167,7 +167,8 @@ fn default_settings() -> Value {
         "mqtt_client_username": "", "mqtt_client_password": "", "mqtt_client_client_id": "",
         "mqtt_topics": "ET2200/+/+/pub/#, ET2200/+/+/pub/+",
         "tcp_listen_enabled": true, "tcp_listen_port": 19000,
-        "udp_listen_enabled": true, "udp_listen_port": 19001
+        "udp_listen_enabled": true, "udp_listen_port": 19001,
+        "frame_record_enabled": true, "frame_record_exclude_slaves": []
     })
 }
 
@@ -497,12 +498,21 @@ impl App {
         if !jbool(parsed.get("ok"), false) {
             st.stats.frames_invalid += 1;
             rec["ok"] = json!(false); rec["error"] = parsed.get("error").cloned().unwrap_or(Value::Null);
-            st.frames_log.push_front(rec.clone());
-            while st.frames_log.len() > 120 { st.frames_log.pop_back(); }
+            if jbool(st.config.get("settings").and_then(|s| s.get("frame_record_enabled")), true) {
+                st.frames_log.push_front(rec.clone());
+                while st.frames_log.len() > 120 { st.frames_log.pop_back(); }
+            }
             return rec;
         }
         let slave = json_i(&parsed, "slave");
         let function = json_i(&parsed, "function");
+        let allow_log = {
+            let s = st.config.get("settings");
+            let enabled = jbool(s.and_then(|x| x.get("frame_record_enabled")), true);
+            let excluded = s.and_then(|x| x.get("frame_record_exclude_slaves")).and_then(|v| v.as_array())
+                .map(|a| a.iter().any(|x| jint(Some(x)) == Some(slave))).unwrap_or(false);
+            enabled && !excluded
+        };
         let start_default = *st.start_map.get(&format!("{}/{}", slave, function)).unwrap_or(&0);
         let words: Vec<u16> = parsed.get("words").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u16)).collect()).unwrap_or_default();
         let bits: Vec<u8> = parsed.get("bits").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u8)).collect()).unwrap_or_default();
@@ -534,9 +544,11 @@ impl App {
             let dev_id = jstr(dev.get("id"));
             let ts = now_ts();
             st.last_values[&dev_id] = json!({"values": vals, "ts": ts, "frame": hexstr});
-            let dl = st.device_log.entry(dev_id.clone()).or_default();
-            dl.push_front(json!({"ts": ts, "values": vals, "frame": hexstr, "via": via}));
-            while dl.len() > 40 { dl.pop_back(); }
+            if allow_log {
+                let dl = st.device_log.entry(dev_id.clone()).or_default();
+                dl.push_front(json!({"ts": ts, "values": vals, "frame": hexstr, "via": via}));
+                while dl.len() > 40 { dl.pop_back(); }
+            }
             let dev_id_for_pub = dev_id.clone();
             drop(st);
             self.publish_state_node(&node_prefix, &dev_id_for_pub, &vals);
@@ -547,8 +559,10 @@ impl App {
         }
         rec["ok"] = json!(true); rec["slave"] = json!(slave); rec["function"] = json!(function);
         rec["word_count"] = json!(words.len()); rec["decoded"] = Value::Array(results);
-        st.frames_log.push_front(rec.clone());
-        while st.frames_log.len() > 120 { st.frames_log.pop_back(); }
+        if allow_log {
+            st.frames_log.push_front(rec.clone());
+            while st.frames_log.len() > 120 { st.frames_log.pop_back(); }
+        }
         rec
     }
 
@@ -771,6 +785,8 @@ impl App {
         for d in &devices { poll_devs.insert(jstr(d.get("id")), json!({"enabled": d.get("local_poll").and_then(|x| x.as_bool()) != Some(false), "interval": jf(d.get("poll_interval")).unwrap_or(3.0).clamp(1.0,3600.0), "registers": d.get("poll_registers").cloned().unwrap_or_else(|| json!([]))})); }
         let dl: Map<String, Value> = st.device_log.iter().map(|(k, v)| (k.clone(), json!(v.iter().take(30).cloned().collect::<Vec<_>>()))).collect();
         let rec = self.receivers.lock().unwrap();
+        let mut frame_slaves: Vec<i64> = st.frames_log.iter().filter_map(|r| jint(r.get("slave"))).collect();
+        frame_slaves.sort_unstable(); frame_slaves.dedup();
         let tojson = |r: &RecvInfo| json!({"enabled": r.enabled, "port": r.port, "running": r.running, "connections": r.connections, "frames": r.frames, "last_error": r.last_error});
         let mut udpj = tojson(&rec.udp); if let Some(m) = udpj.as_object_mut() { m.remove("connections"); }
         json!({
@@ -783,6 +799,7 @@ impl App {
             "device_count": devices.len(), "register_count": regs,
             "start_map": st.start_map, "heartbeat": st.heartbeat, "last_values": st.last_values,
             "device_log": dl, "frames": st.frames_log.iter().take(25).cloned().collect::<Vec<_>>(),
+            "frame_slaves": frame_slaves,
             "settings": s
         })
     }
@@ -951,6 +968,19 @@ async fn api_et2200_cmd(AxState(app): AxState<AppState>, Json(body): Json<Value>
     resp(json!({"ok": true}))
 }
 
+async fn api_frame_record(AxState(app): AxState<AppState>, Json(body): Json<Value>) -> Response {
+    let mut s = app.settings();
+    if let Some(v) = body.get("enabled") { s["frame_record_enabled"] = json!(parse_bool_body(v)); }
+    if let Some(v) = body.get("exclude_slaves") {
+        let mut arr: Vec<i64> = Vec::new();
+        if let Some(a) = v.as_array() { for x in a { if let Some(n) = jint(Some(x)) { if !arr.contains(&n) { arr.push(n); } } } }
+        s["frame_record_exclude_slaves"] = json!(arr);
+    }
+    { let mut st = app.state.lock().unwrap(); st.config["settings"] = s.clone(); }
+    app.save_config();
+    resp(json!({"ok": true, "frame_record_enabled": s.get("frame_record_enabled").cloned().unwrap_or(json!(true)), "frame_record_exclude_slaves": s.get("frame_record_exclude_slaves").cloned().unwrap_or(json!([]))}))
+}
+
 async fn api_settings(AxState(app): AxState<AppState>, Json(body): Json<Value>) -> Response {
     let mut s = app.settings();
     let bm = match body.as_object() { Some(m) => m, None => return err_resp(StatusCode::BAD_REQUEST, "invalid JSON") };
@@ -1100,6 +1130,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/api/devices/{device_id}/discover", post(api_device_discover))
         .route("/api/ingest", post(api_ingest))
         .route("/api/settings", post(api_settings))
+        .route("/api/frame-record", post(api_frame_record))
         .route("/api/debug/modbus", post(api_debug_modbus))
         .route("/api/clear", post(api_clear))
         .route("/api/refresh", post(api_refresh))
