@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.3.0";
+const VERSION: &str = "2.4.0";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -174,7 +174,8 @@ fn default_settings() -> Value {
         "tcp_listen_enabled": true, "tcp_listen_port": 19000,
         "udp_listen_enabled": true, "udp_listen_port": 19001,
         "frame_record_enabled": true, "frame_record_exclude_slaves": [],
-        "poll_enabled": true, "poll_timeout": 3
+        "frame_log_limit": 120, "frame_record_only_unparsed": false,
+        "poll_enabled": true, "poll_timeout": 3, "poll_interval": 10
     })
 }
 
@@ -203,6 +204,7 @@ struct State {
     net_online: Option<bool>,
     poll_cursor: Option<String>,
     poll_pending: Option<Value>,
+    poll_next_round: f64,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -289,7 +291,7 @@ impl App {
                 poll_stats: json!({"last_ts": 0.0, "sent": 0, "requests": 0, "topics": []}),
                 last_poll: HashMap::new(), last_ingest: None,
                 system_log, et_last_ok: None, net_online: None,
-                poll_cursor: None, poll_pending: None,
+                poll_cursor: None, poll_pending: None, poll_next_round: 0.0,
             }),
             mqtt: Mutex::new(None), mqtt_info: Mutex::new(json!({"host": "", "port": 1883, "username": "", "topics": [], "last_error": null})),
             discovery_debug: Mutex::new(json!({})), receivers: Mutex::new(Receivers::default()),
@@ -502,6 +504,7 @@ impl App {
         let settings = st.config.get("settings").cloned().unwrap_or_else(|| json!({}));
         let global_enabled = jbool(settings.get("poll_enabled"), true);
         let timeout = jf(settings.get("poll_timeout")).unwrap_or(3.0).clamp(0.1, 3600.0);
+        let poll_interval = jf(settings.get("poll_interval")).unwrap_or(10.0).clamp(0.1, 3600.0);
         if !global_enabled { st.poll_pending = None; return; }
         if !self.mqtt_connected() { st.poll_pending = None; return; }
         let topics = Self::poll_topics_locked(&st);
@@ -510,30 +513,34 @@ impl App {
             .map(|a| a.iter().filter(|d| jbool(d.get("enabled"), true) && d.get("local_poll").and_then(|x| x.as_bool()) != Some(false)).cloned().collect())
             .unwrap_or_default();
         pollable.sort_by_key(|d| jint(d.get("slave_id")).unwrap_or(9999));
-        if pollable.is_empty() { st.poll_pending = None; st.poll_cursor = None; return; }
+        if pollable.is_empty() { st.poll_pending = None; st.poll_cursor = None; st.poll_next_round = 0.0; return; }
         let now = now_ts();
-        let next_id = |cur: &str, list: &Vec<Value>| -> String {
-            let ids: Vec<String> = list.iter().map(|d| jstr(d.get("id"))).collect();
-            let pos = ids.iter().position(|x| x == cur).unwrap_or(usize::MAX);
-            if pos == usize::MAX || pos + 1 >= ids.len() { ids.first().cloned().unwrap_or_default() } else { ids[pos + 1].clone() }
-        };
         if let Some(p) = st.poll_pending.clone() {
             let cur = jstr(p.get("device_id"));
             if !pollable.iter().any(|d| jstr(d.get("id")) == cur) {
-                st.poll_pending = None; st.poll_cursor = Some(jstr(pollable[0].get("id")));
+                st.poll_pending = None; st.poll_cursor = Some(jstr(pollable[0].get("id"))); st.poll_next_round = 0.0;
             } else {
                 let replies = jint(p.get("replies")).unwrap_or(0);
                 let expected = jint(p.get("expected")).unwrap_or(1).max(1);
                 let started = jf(p.get("started")).unwrap_or(now);
-                if replies >= expected {
-                    st.poll_pending = None; st.poll_cursor = Some(next_id(&cur, &pollable));
-                } else if now - started >= timeout {
-                    let timeouts = jint(st.poll_stats.get("timeouts")).unwrap_or(0) + 1;
-                    st.poll_stats["timeouts"] = json!(timeouts);
-                    st.poll_pending = None; st.poll_cursor = Some(next_id(&cur, &pollable));
+                let done = replies >= expected;
+                if done || now - started >= timeout {
+                    if !done {
+                        let timeouts = jint(st.poll_stats.get("timeouts")).unwrap_or(0) + 1;
+                        st.poll_stats["timeouts"] = json!(timeouts);
+                    }
+                    let pos = pollable.iter().position(|d| jstr(d.get("id")) == cur).unwrap_or(usize::MAX);
+                    st.poll_pending = None;
+                    if pos == usize::MAX || pos + 1 >= pollable.len() {
+                        st.poll_cursor = Some(jstr(pollable[0].get("id")));
+                        st.poll_next_round = now + poll_interval;
+                    } else {
+                        st.poll_cursor = Some(jstr(pollable[pos + 1].get("id")));
+                    }
                 } else { return; }
             }
         }
+        if now < st.poll_next_round { return; }
         let n = pollable.len();
         let start_idx = st.poll_cursor.as_deref().and_then(|sid| pollable.iter().position(|d| jstr(d.get("id")) == sid)).unwrap_or(0);
         let mut chosen_idx: Option<usize> = None;
@@ -570,6 +577,7 @@ impl App {
         }
         st.last_ingest = Some((hexstr.clone(), via.to_string(), Instant::now()));
         st.stats.frames_total += 1;
+        let frame_limit = jint(st.config.get("settings").and_then(|s| s.get("frame_log_limit"))).unwrap_or(120).clamp(30, 1000) as usize;
         let parsed = rtu::parse_response(&raw);
         let mut rec = json!({"ts": now_ts(), "via": via, "topic": topic, "hex": hexstr});
         if !jbool(parsed.get("ok"), false) {
@@ -577,7 +585,7 @@ impl App {
             rec["ok"] = json!(false); rec["error"] = parsed.get("error").cloned().unwrap_or(Value::Null);
             if jbool(st.config.get("settings").and_then(|s| s.get("frame_record_enabled")), true) {
                 st.frames_log.push_front(rec.clone());
-                while st.frames_log.len() > 120 { st.frames_log.pop_back(); }
+                while st.frames_log.len() > frame_limit { st.frames_log.pop_back(); }
             }
             return rec;
         }
@@ -594,7 +602,8 @@ impl App {
             let enabled = jbool(s.and_then(|x| x.get("frame_record_enabled")), true);
             let excluded = s.and_then(|x| x.get("frame_record_exclude_slaves")).and_then(|v| v.as_array())
                 .map(|a| a.iter().any(|x| jint(Some(x)) == Some(slave))).unwrap_or(false);
-            enabled && !excluded
+            let only_unparsed = jbool(s.and_then(|x| x.get("frame_record_only_unparsed")), false);
+            enabled && !excluded && !only_unparsed
         };
         let start_default = *st.start_map.get(&format!("{}/{}", slave, function)).unwrap_or(&0);
         let words: Vec<u16> = parsed.get("words").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u16)).collect()).unwrap_or_default();
@@ -644,7 +653,7 @@ impl App {
         rec["word_count"] = json!(words.len()); rec["decoded"] = Value::Array(results);
         if allow_log {
             st.frames_log.push_front(rec.clone());
-            while st.frames_log.len() > 120 { st.frames_log.pop_back(); }
+            while st.frames_log.len() > frame_limit { st.frames_log.pop_back(); }
         }
         rec
     }
@@ -895,6 +904,7 @@ impl App {
         let enabled_devs: Vec<&Value> = devices.iter().filter(|d| jbool(d.get("enabled"), true) && d.get("local_poll").and_then(|x| x.as_bool()) != Some(false)).collect();
         let global_poll_enabled = jbool(s.get("poll_enabled"), true);
         let poll_timeout = jf(s.get("poll_timeout")).unwrap_or(3.0);
+        let poll_interval = jf(s.get("poll_interval")).unwrap_or(10.0);
         let mut poll_devs = Map::new();
         for d in &devices { poll_devs.insert(jstr(d.get("id")), json!({"enabled": d.get("local_poll").and_then(|x| x.as_bool()) != Some(false), "slave_id": d.get("slave_id"), "registers": d.get("poll_registers").cloned().unwrap_or_else(|| json!([]))})); }
         let dl: Map<String, Value> = st.device_log.iter().map(|(k, v)| (k.clone(), json!(v.iter().take(30).cloned().collect::<Vec<_>>()))).collect();
@@ -907,12 +917,12 @@ impl App {
             "version": VERSION, "uptime": (now_ts() - self.started) as i64,
             "mqtt": {"connected": connected, "mode": mode, "host": mh, "port": mp, "username": mu, "topics": topics, "last_error": last_error},
             "mqtt_discovery": self.discovery_debug.lock().unwrap().clone(),
-            "local_poll": {"enabled": global_poll_enabled && !enabled_devs.is_empty(), "global_enabled": global_poll_enabled, "timeout": poll_timeout, "count": enabled_devs.len(), "devices": poll_devs, "topics": Self::poll_topics_locked(&st), "stats": st.poll_stats},
+            "local_poll": {"enabled": global_poll_enabled && !enabled_devs.is_empty(), "global_enabled": global_poll_enabled, "timeout": poll_timeout, "interval": poll_interval, "count": enabled_devs.len(), "devices": poll_devs, "topics": Self::poll_topics_locked(&st), "stats": st.poll_stats},
             "receivers": {"tcp": tojson(&rec.tcp), "udp": udpj},
             "et2200": st.et_cache, "et2200_ts": st.et_cache_ts, "stats": st.stats,
             "device_count": devices.len(), "register_count": regs,
             "start_map": st.start_map, "heartbeat": st.heartbeat, "last_values": st.last_values,
-            "device_log": dl, "frames": st.frames_log.iter().take(25).cloned().collect::<Vec<_>>(),
+            "device_log": dl, "frames": st.frames_log.iter().cloned().collect::<Vec<_>>(),
             "frame_slaves": frame_slaves,
             "settings": s
         })
@@ -1159,9 +1169,14 @@ async fn api_frame_record(AxState(app): AxState<AppState>, Json(body): Json<Valu
         if let Some(a) = v.as_array() { for x in a { if let Some(n) = jint(Some(x)) { if !arr.contains(&n) { arr.push(n); } } } }
         s["frame_record_exclude_slaves"] = json!(arr);
     }
-    { let mut st = app.state.lock().unwrap(); st.config["settings"] = s.clone(); }
+    if let Some(v) = body.get("limit") {
+        match jint(Some(v)) { Some(n) if (30..=1000).contains(&n) => s["frame_log_limit"] = json!(n), _ => return err_resp(StatusCode::BAD_REQUEST, "保留筆數必須是 30~1000 的整數") }
+    }
+    if let Some(v) = body.get("only_unparsed") { s["frame_record_only_unparsed"] = json!(parse_bool_body(v)); }
+    let new_limit = jint(s.get("frame_log_limit")).unwrap_or(120).clamp(30, 1000) as usize;
+    { let mut st = app.state.lock().unwrap(); st.frames_log.truncate(new_limit); st.config["settings"] = s.clone(); }
     app.save_config();
-    resp(json!({"ok": true, "frame_record_enabled": s.get("frame_record_enabled").cloned().unwrap_or(json!(true)), "frame_record_exclude_slaves": s.get("frame_record_exclude_slaves").cloned().unwrap_or(json!([]))}))
+    resp(json!({"ok": true, "frame_record_enabled": s.get("frame_record_enabled").cloned().unwrap_or(json!(true)), "frame_record_exclude_slaves": s.get("frame_record_exclude_slaves").cloned().unwrap_or(json!([])), "frame_log_limit": s.get("frame_log_limit").cloned().unwrap_or(json!(120)), "frame_record_only_unparsed": s.get("frame_record_only_unparsed").cloned().unwrap_or(json!(false))}))
 }
 
 async fn api_poll_settings(AxState(app): AxState<AppState>, Json(body): Json<Value>) -> Response {
@@ -1173,9 +1188,15 @@ async fn api_poll_settings(AxState(app): AxState<AppState>, Json(body): Json<Val
             _ => return err_resp(StatusCode::BAD_REQUEST, "超時秒數必須是 0.1~3600 的數字"),
         }
     }
-    { let mut st = app.state.lock().unwrap(); st.config["settings"] = s.clone(); st.poll_pending = None; st.poll_cursor = None; }
+    if let Some(v) = body.get("interval") {
+        match jf(Some(v)) {
+            Some(t) if t.is_finite() && (0.1..=3600.0).contains(&t) => { s["poll_interval"] = json!(t); }
+            _ => return err_resp(StatusCode::BAD_REQUEST, "輪詢間隔必須是 0.1~3600 的數字"),
+        }
+    }
+    { let mut st = app.state.lock().unwrap(); st.config["settings"] = s.clone(); st.poll_pending = None; st.poll_cursor = None; st.poll_next_round = 0.0; }
     app.save_config();
-    resp(json!({"ok": true, "poll_enabled": s.get("poll_enabled").cloned().unwrap_or(json!(true)), "poll_timeout": s.get("poll_timeout").cloned().unwrap_or(json!(3))}))
+    resp(json!({"ok": true, "poll_enabled": s.get("poll_enabled").cloned().unwrap_or(json!(true)), "poll_timeout": s.get("poll_timeout").cloned().unwrap_or(json!(3)), "poll_interval": s.get("poll_interval").cloned().unwrap_or(json!(10))}))
 }
 
 async fn api_settings(AxState(app): AxState<AppState>, Json(body): Json<Value>) -> Response {

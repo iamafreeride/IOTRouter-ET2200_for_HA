@@ -1,5 +1,12 @@
 ﻿# Changelog
 
+## 2.4.0 — 2027-01-01
+- RS485 simple view is now a square-card grid with a selectable 2/3/4 cards per row (persisted); cards show only image, device name, and enabled entity values.
+- Manual device sorting is drag-and-drop (same interaction model as the overview), including in the simple grid; arrow buttons removed, previous manual order still remembered.
+- Recent frames now has a rolling buffer configurable from 30 to 1000 records (default 120), plus a "record unparsed frames only" option; stored frames display in a scrollable window. The result filter for unparsed frames is retained.
+- Polling settings now include a round interval (default 10 s): after the last slave in a round, the next round starts after this interval; per-slave timeout remains in place. Fewer decimal seconds allowed for timeout/interval.
+- All second-based inputs throughout the UI (poll timeout/interval, heartbeat cycles, IO reporting cycle, DO hold/turn, Logic outTime, MQTT KeepAlive) accept decimal steps.
+
 ## 2.3.0 — 2027-01-01
 - RS485 and MQTT local settings: Export / Import as text (JSON) through a text modal (copy, download, file picker; validation and confirm on import).
 - Polling: per-device poll interval removed. Device editors only toggle local polling; the RS485 page now holds global poll enable + timeout (seconds) beside "Add RS485 device". Polling is sequential by slave ID; replies advance to the next device, timeouts skip to the next device.
