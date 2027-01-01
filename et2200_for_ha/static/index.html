@@ -133,6 +133,27 @@ html.dark .toast{background:#e2ebf4;color:#111820}
 .pill.log-cat-system{background:#e8f0fb;color:#275a9e}.pill.log-cat-et2200{background:#e8f5ef;color:#1b6b46}.pill.log-cat-mqtt{background:#f3eafc;color:#6b3d9e}.pill.log-cat-network{background:#fff3dc;color:#8b5a00}
 html.dark .pill.log-cat-system{background:#223a54;color:#9cc8ff}html.dark .pill.log-cat-et2200{background:#1c3e31;color:#86dbb2}html.dark .pill.log-cat-mqtt{background:#38274b;color:#c9a6f2}html.dark .pill.log-cat-network{background:#463819;color:#f2c36d}
 @media(max-width:800px){.frames-record-layout{flex-direction:column}.rec-filter-box{width:100%;flex:none}}
+
+.device-thumb{flex:none;width:88px;height:88px;border-radius:8px;border:1px solid var(--line);background:#f8fafc;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.device-thumb img{width:100%;height:100%;object-fit:contain}
+.simple-device{display:flex;gap:14px;align-items:center}
+.simple-device-img{width:96px;height:96px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#f8fafc;flex:none}
+.simple-placeholder{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:var(--muted);padding:4px;word-break:break-word}
+.simple-device-body{flex:1;min-width:0}
+.simple-device-body .values{margin:0 0 8px}
+.device-toolbar{margin-top:10px;gap:10px 16px}
+.device-toolbar label{display:flex;align-items:center;gap:5px}
+.device-toolbar select{height:30px}
+.poll-global-box{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--bg)}
+.poll-global-box label{display:flex;align-items:center;gap:4px;font-size:12px}
+.poll-global-box input[type=number]{width:64px}
+.io-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ed-image-preview{width:120px;height:120px;border:1px dashed var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--bg);flex:none}
+.ed-image-preview img{width:100%;height:100%;object-fit:contain}
+.file-label{cursor:pointer;display:inline-flex;align-items:center}
+button.ghost:disabled{opacity:.5;cursor:default}
+#textio-text{width:100%;height:360px;resize:vertical;white-space:pre;font-family:Consolas,Menlo,monospace;font-size:12px;line-height:1.45}
+html.dark .device-thumb,html.dark .simple-device-img,html.dark .ed-image-preview{background:#13202c;border-color:var(--line)}
 </style>
 </head>
 <body>
@@ -207,8 +228,24 @@ html.dark .pill.log-cat-system{background:#223a54;color:#9cc8ff}html.dark .pill.
   <section id="tab-devices" class="tab">
     <div class="card">
       <div class="row"><h2 style="margin:0">RS485 裝置</h2><div class="spacer"></div>
-        <button class="primary" onclick="openEditor(null)">＋ 新增 RS485 裝置</button></div>
-      <div class="help" style="margin-top:8px">在 ET2200 後面可擴充多台 RS485 裝置。每台裝置用「從站位址」識別，寄存器表可自訂位址 / 功能碼 / 資料型別 / 縮放 / 單位 / device_class，儲存後即自動產生 HA 實體。</div>
+        <button class="primary" onclick="openEditor(null)">＋ 新增 RS485 裝置</button>
+        <div class="poll-global-box" id="poll-global-box">
+          <label><input type="checkbox" id="poll-enabled" onchange="markPollDirty()"> 啟用輪詢</label>
+          <label>超時 <input id="poll-timeout" type="number" min="1" max="3600" step="1" oninput="markPollDirty()"> 秒</label>
+          <button class="ghost" onclick="savePollSettings()">套用</button>
+        </div>
+        <div class="io-actions">
+          <button class="ghost" onclick="exportRs485()">匯出</button>
+          <button class="ghost" onclick="importRs485()">匯入</button>
+        </div>
+      </div>
+      <div class="help" style="margin-top:8px">在 ET2200 後面可擴充多台 RS485 裝置。每台裝置用「從站位址」識別，寄存器表可自訂位址 / 功能碼 / 資料型別 / 縮放 / 單位 / device_class，儲存後即自動產生 HA 實體。輪詢會依站號順序由上而下逐台送出，收到回覆或超過逾時秒數後才輪詢下一台。</div>
+      <div class="row device-toolbar">
+        <label class="small muted">排序 <select id="dev-sort-mode" onchange="onDevSortModeChange()"><option value="manual">手動</option><option value="slave_id">站號</option><option value="id">ID</option><option value="name">名稱</option><option value="manufacturer">製造商</option><option value="model">型號</option></select></label>
+        <button class="ghost" id="dev-sort-dir" onclick="toggleDevSortDir()">↑ 升冪</button>
+        <label class="small muted">顯示方式 <select id="dev-view-mode" onchange="onDevViewModeChange()"><option value="detailed">詳細</option><option value="simple">簡易</option></select></label>
+        <label class="small muted">輪詢篩選 <select id="dev-poll-filter" onchange="onDevPollFilterChange()"><option value="all">全部</option><option value="on">啟用輪詢</option><option value="off">未啟用輪詢</option></select></label>
+      </div>
     </div>
     <div id="device-list"></div>
   </section>
@@ -273,6 +310,13 @@ html.dark .pill.log-cat-system{background:#223a54;color:#9cc8ff}html.dark .pill.
           </div>
         </aside>
         <div class="frames-main">
+          <div class="row" style="margin-bottom:6px">
+            <label class="small muted">結果篩選
+              <select id="frame-result-filter" onchange="onFrameFilterChange()">
+                <option value="all">全部</option><option value="parsed">可解析</option><option value="unparsed">無法解析</option>
+              </select>
+            </label>
+          </div>
           <div id="frames-box2" class="small muted" data-collapse-content="frames2">尚無資料</div>
         </div>
       </div>
@@ -323,7 +367,10 @@ html.dark .pill.log-cat-system{background:#223a54;color:#9cc8ff}html.dark .pill.
   <!-- ================= MQTT 設定 ================= -->
   <section id="tab-etmqtt" class="tab">
     <div class="card">
-      <div class="row"><h2 style="margin:0">MQTT 設定</h2><div class="spacer"></div><button class="ghost" onclick="reloadMqttForm()">重新讀取</button></div>
+      <div class="row"><h2 style="margin:0">MQTT 設定</h2><div class="spacer"></div>
+        <button class="ghost" onclick="exportMqttSettings()">匯出</button>
+        <button class="ghost" onclick="importMqttSettings()">匯入</button>
+        <button class="ghost" onclick="reloadMqttForm()">重新讀取</button></div>
       <div class="help">選擇 MQTT 連線方式，<b>一次只會啟動其中一種</b>：<br>• <b>自動搜尋 Supervisor MQTT</b>：向 Supervisor 取得 HA Mosquitto broker 的連線資料。<br>• <b>手動設定</b>：使用下面自行填寫的 Broker 主機／埠／帳密。<br>add-on 以 MQTT client 身分連線，訂閱 ET2200 回報的原始幀，並發佈 Home Assistant Discovery／狀態值。</div>
       <div class="formgrid">
         <label class="f">MQTT 連線方式<select id="mq-mode" onchange="mqModeChanged()"><option value="auto">自動搜尋 Supervisor MQTT</option><option value="manual">手動設定</option></select></label>
@@ -438,8 +485,18 @@ html.dark .pill.log-cat-system{background:#223a54;color:#9cc8ff}html.dark .pill.
       <label class="f">型號<input id="ed-model"></label>
       <label class="f">啟用<select id="ed-enabled"><option value="true">是</option><option value="false">否</option></select></label>
       <label class="f">本機輪詢（add-on 主動讀取）<select id="ed-poll"><option value="true">是</option><option value="false">否</option></select></label>
-      <label class="f">輪詢週期（秒）<input id="ed-poll-interval" type="number" min="1" max="3600" step="1"></label>
       <label class="f">要輪詢的寄存器（手動輸入 key 或位址，逗號分隔；空白＝全部啟用）<input id="ed-poll-regs"></label>
+    </div>
+    <div class="sec">裝置圖片</div>
+    <div class="row" style="align-items:flex-start">
+      <div id="ed-image-preview" class="ed-image-preview"><span class="muted small">尚未設定圖片</span></div>
+      <div style="flex:1;min-width:240px">
+        <label class="f">上傳圖片檔案（JPG / PNG / GIF / WebP，≤1.2 MB）<input type="file" id="ed-image-file" accept="image/*" onchange="edImageFileChanged(this)"></label>
+        <label class="f" style="margin-top:8px">或從網路位置取得圖片（http / https URL）
+          <div class="row" style="align-items:center"><input id="ed-image-url" placeholder="https://example.com/device.png" autocomplete="off" style="flex:1;min-width:180px"><button class="ghost" type="button" onclick="edImageUrlApply()">套用 URL</button><button class="ghost" type="button" onclick="edImageClear()">清除圖片</button></div>
+        </label>
+        <div class="help" style="margin-top:4px">圖片會存入本 add-on 的裝置設定；網路圖片以 URL 參照，由瀏覽器載入。ID 不可與其他裝置重複。</div>
+      </div>
     </div>
     <div class="sec">寄存器表（每條寄存器 → 一個 HA 感測器實體）</div>
     <div style="overflow:auto">
@@ -461,6 +518,21 @@ html.dark .pill.log-cat-system{background:#223a54;color:#9cc8ff}html.dark .pill.
   </div>
 </div>
 
+<div class="editor" id="textio-modal">
+  <div class="box" style="width:min(860px,96vw)">
+    <div class="row"><h2 id="textio-title" style="margin:0">匯出設定</h2><div class="spacer"></div><button class="ghost" onclick="closeTextIo()">關閉</button></div>
+    <div class="help" id="textio-help" style="margin-top:6px"></div>
+    <textarea id="textio-text" class="mono" spellcheck="false" style="margin-top:10px"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="textio-copy" onclick="copyTextIo()">複製文字</button>
+      <button class="ghost" id="textio-download" onclick="downloadTextIo()">下載 .json</button>
+      <label class="ghost file-label" id="textio-file-label" style="display:none">選擇檔案…<input type="file" id="textio-file" accept=".json,.txt,application/json,text/plain" onchange="textIoFileChosen(this)" hidden></label>
+      <div class="spacer"></div>
+      <button class="primary" id="textio-import-btn" onclick="submitTextIo()" style="display:none">匯入</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -477,8 +549,20 @@ let DASH_EDIT = false, DASH_DRAG_ID = null;
 let REC_SEARCH = "";
 let REC_DEVICES_OPEN = true;
 try { REC_DEVICES_OPEN = localStorage.getItem("et2200_rec_devices_open") !== "0"; } catch (e) {}
+let DEVICE_SORT_MODE = "manual", DEVICE_SORT_DIR = "asc", DEVICE_VIEW_MODE = "detailed", DEVICE_POLL_FILTER = "all", MANUAL_ORDER = [];
+try {
+  DEVICE_SORT_MODE = localStorage.getItem("et2200_dev_sort_mode") || "manual";
+  DEVICE_SORT_DIR = localStorage.getItem("et2200_dev_sort_dir") || "asc";
+  DEVICE_VIEW_MODE = localStorage.getItem("et2200_dev_view_mode") || "detailed";
+  DEVICE_POLL_FILTER = localStorage.getItem("et2200_dev_poll_filter") || "all";
+  const mo = JSON.parse(localStorage.getItem("et2200_dev_manual_order") || "[]"); if (Array.isArray(mo)) MANUAL_ORDER = mo;
+} catch (e) {}
+let FRAME_RESULT_FILTER = "all";
+try { FRAME_RESULT_FILTER = localStorage.getItem("et2200_frame_result_filter") || "all"; } catch (e) {}
+let EDIT_IMAGE = "";
+let TEXTIO_ON_IMPORT = null, TEXTIO_FILENAME = "et2200_settings.json";
 /* ---------- v1.0: theme & language ---------- */
-const I18N_EN = {"總覽": "Overview", "RS485 裝置": "RS485 devices", "網路介面": "Network", "串口": "UART", "網路連線": "Sockets", "IO 邏輯": "IO logic", "系統": "System", "調適": "Commissioning", "測試 / 即時資料": "Test / live data", "設定": "Settings", "清除": "Clear", "已啟用寄存器 → 實體": "Enabled registers → entities", "已接收 RTU 幀": "RTU frames received", "成功解碼次數": "Successful decodes", "IOTRouter ET2200 閘道": "IOTRouter ET2200 gateway", "狀態": "Status", "載入中…": "Loading…", "ET2200 串口心跳（RS485 採集指令）": "ET2200 serial heartbeat (RS485 poll commands)", "ET2200 網路連線（Socket 出口）": "ET2200 sockets", "最近收到的原始幀": "Recent raw frames", "展開 ▾": "Expand ▾", "收摺 ▴": "Collapse ▴", "尚無資料": "No data yet", "＋ 新增 RS485 裝置": "+ Add RS485 device", "RS485 裝置調適（Modbus RTU 指令）": "RS485 commissioning (Modbus RTU command)", "送出": "Send", "送出與回報視窗（只會顯示送出後收到的資料）": "Send / response window (only data received after sending)", "尚未送出": "Not sent yet", "本機裝置定義：修改站號": "Local device definition: change slave ID", "裝置": "Device", "新站號 (1–247)": "New slave ID (1–247)", "更新本機裝置站號": "Update local slave ID", "波特率": "Baud rate", "資料位": "Data bits", "停止位": "Stop bits", "校驗": "Parity", "無校驗": "None", "奇校驗": "Odd", "偶校驗": "Even", "分幀間隔 (ms)": "Inter-frame gap (ms)", "儲存 ET2200 串口參數": "Save ET2200 UART settings", "即時數值": "Live values", "RTU 幀測試（HTTP ingest）": "RTU frame test (HTTP ingest)", "解碼此幀": "Decode this frame", "尚未測試": "Not tested yet", "最近幀記錄": "Recent frames", "Discovery 設定": "Discovery settings", "儲存設定": "Save settings", "內建 TCP / UDP 接收（選用）": "Built-in TCP / UDP receivers (optional)", "啟用 TCP 接收": "Enable TCP receiver", "啟用 UDP 接收": "Enable UDP receiver", "TCP 端口": "TCP port", "UDP 端口": "UDP port", "說明": "Notes", "MQTT 用戶端設定": "MQTT client settings", "重新讀取": "Reload", "啟用 MQTT 用戶端": "Enable MQTT client", "否（停用）": "No (disabled)", "是": "Yes", "否": "No", "Broker 主機": "Broker host", "Broker 埠": "Broker port", "用戶名": "Username", "儲存 MQTT 設定": "Save MQTT settings", "網路介面（ET2200 原始設定）": "Network (ET2200 raw settings)", "基礎": "Base", "乙太網": "Ethernet", "串口設定（ET2200 原始設定）": "UART settings (ET2200 raw settings)", "心跳（採集指令）": "Heartbeat (poll commands)", "IO 設定（ET2200 原始設定）": "IO settings (ET2200 raw settings)", "網路連線 / Socket 出口（ET2200 原始設定）": "Sockets (ET2200 raw settings)", "IO 邏輯（8 組）": "IO logic (8 rules)", "系統資訊": "System info", "固件更新": "Firmware update", "上傳並更新": "Upload & update", "尚未上傳": "Not uploaded", "設備密碼": "Device password", "變更密碼": "Change password", "系統命令": "System commands", "重啟 ET2200": "Reboot ET2200", "重啟 add-on": "Restart add-on", "恢復出廠設定": "Factory reset", "已連線": "Connected", "未連線": "Disconnected", "已啟用": "Enabled", "未啟用": "Not enabled", "正常": "OK", "無法連線": "Unreachable", "啟用中": "Enabled", "停用": "Disabled", "編輯 / 寄存器": "Edit / registers", "重新產生實體": "Regenerate entities", "刪除": "Delete", "最新寄存器資料（自動捲動）": "Latest register data (auto-scroll)", "目標裝置（選取後自動帶入站號）": "Target device (fills slave ID automatically)", "RTU 指令 HEX（站號已帶入）": "RTU command HEX (slave ID prefilled)", "— 自訂（不帶站號）—": "— Custom (no slave ID) —", "輪詢週期（秒）": "Poll interval (s)", "本機輪詢（add-on 主動讀取）": "Local polling (add-on reads registers)", "要輪詢的寄存器 key（逗號分隔；空白＝全部啟用）": "Registers to poll (comma-separated keys; blank = all enabled)", "從站位址 (1–247)": "Slave address (1–247)", "起始暫存器（留空＝自動學習）": "Start register (blank = auto learn)", "製造商": "Manufacturer", "型號": "Model", "名稱": "Name", "啟用": "Enable", "寄存器表": "Register table", "關閉": "Close", "取消": "Cancel", "儲存並產生實體": "Save & create entities", "＋ 新增寄存器": "+ Add register", "最後解碼": "Last decoded", "從站": "Slave", "起始": "Start", "已連線 MQTT": "MQTT connected", "未連線 MQTT": "MQTT offline", "已更新站號": "Slave ID updated", "已送出調適指令": "Commissioning command sent", "尚未收到回報…": "No response received yet…", "已停用（不使用 MQTT，也不自動搜尋）": "Disabled (no MQTT, no auto-discovery)", "本機輪詢（是否啟用、輪詢秒數、要輪詢哪些寄存器）現在改在「RS485 裝置」各自裝置的編輯視窗內設定。": "Local polling (enable, interval, registers) is now configured inside each RS485 device's editor.", "送出中…": "Sending…", "送出失敗：": "Send failed: ", "失敗：": "Failed: ", "錯誤：": "Error: ", "ID（小寫英文 / 數字 / 底線）": "ID (lowercase letters / digits / underscore)", "裝置資訊": "Device information", "寄存器表（每條寄存器 → 一個 HA 感測器實體）": "Register table (each register → one HA sensor entity)", "自訂排列": "Customize layout", "完成排列": "Done arranging", "恢復預設": "Reset to default", "可拖曳區塊，或用箭頭調整總覽區塊的順序；排列會自動記住。": "Drag blocks or use the arrows to reorder the overview; the layout is saved automatically.", "⠿ 拖曳排序": "⠿ Drag to reorder", "↑ 上移": "↑ Up", "↓ 下移": "↓ Down", "最新寄存器資料": "Latest register data", "紀錄設定 ▾": "Record settings ▾", "紀錄設定 ▴": "Record settings ▴", "是否紀錄資料": "Record data", "僅記錄以下 RS485 裝置的資料": "Only record data for these RS485 devices", "已恢復預設排列": "Default layout restored", "儲存紀錄設定失敗: ": "Failed to save record settings: ", "關閉後只停止新增「最近幀記錄」與裝置資料紀錄，仍會持續解碼與發佈狀態。": "When off, new recent frames and device data logs stop being recorded; decoding and state publishing continue.", "目前沒有已設定或已收到的 RS485 裝置": "No configured or received RS485 devices yet", "日誌": "Logs", "系統日誌": "System log", "清除日誌": "Clear log", "重新整理": "Refresh", "預設": "Default", "警告": "Warning", "資訊": "Info", "網路": "Network", "紀錄篩選設定": "Record filter settings", "▾ 篩選 RS485 裝置": "▾ Filter RS485 devices", "▸ 篩選 RS485 裝置": "▸ Filter RS485 devices", "搜索名稱或站號…": "Search by name or slave ID…", "關閉後只停止新增「最近幀記錄」，RS485 裝置的最新寄存器資料仍會持續更新。": "When off, only new recent frame logs stop; the latest register data on RS485 devices continues to update."};
+const I18N_EN = {"總覽": "Overview", "RS485 裝置": "RS485 devices", "網路介面": "Network", "串口": "UART", "網路連線": "Sockets", "IO 邏輯": "IO logic", "系統": "System", "調適": "Commissioning", "測試 / 即時資料": "Test / live data", "設定": "Settings", "清除": "Clear", "已啟用寄存器 → 實體": "Enabled registers → entities", "已接收 RTU 幀": "RTU frames received", "成功解碼次數": "Successful decodes", "IOTRouter ET2200 閘道": "IOTRouter ET2200 gateway", "狀態": "Status", "載入中…": "Loading…", "ET2200 串口心跳（RS485 採集指令）": "ET2200 serial heartbeat (RS485 poll commands)", "ET2200 網路連線（Socket 出口）": "ET2200 sockets", "最近收到的原始幀": "Recent raw frames", "展開 ▾": "Expand ▾", "收摺 ▴": "Collapse ▴", "尚無資料": "No data yet", "＋ 新增 RS485 裝置": "+ Add RS485 device", "RS485 裝置調適（Modbus RTU 指令）": "RS485 commissioning (Modbus RTU command)", "送出": "Send", "送出與回報視窗（只會顯示送出後收到的資料）": "Send / response window (only data received after sending)", "尚未送出": "Not sent yet", "本機裝置定義：修改站號": "Local device definition: change slave ID", "裝置": "Device", "新站號 (1–247)": "New slave ID (1–247)", "更新本機裝置站號": "Update local slave ID", "波特率": "Baud rate", "資料位": "Data bits", "停止位": "Stop bits", "校驗": "Parity", "無校驗": "None", "奇校驗": "Odd", "偶校驗": "Even", "分幀間隔 (ms)": "Inter-frame gap (ms)", "儲存 ET2200 串口參數": "Save ET2200 UART settings", "即時數值": "Live values", "RTU 幀測試（HTTP ingest）": "RTU frame test (HTTP ingest)", "解碼此幀": "Decode this frame", "尚未測試": "Not tested yet", "最近幀記錄": "Recent frames", "Discovery 設定": "Discovery settings", "儲存設定": "Save settings", "內建 TCP / UDP 接收（選用）": "Built-in TCP / UDP receivers (optional)", "啟用 TCP 接收": "Enable TCP receiver", "啟用 UDP 接收": "Enable UDP receiver", "TCP 端口": "TCP port", "UDP 端口": "UDP port", "說明": "Notes", "MQTT 用戶端設定": "MQTT client settings", "重新讀取": "Reload", "啟用 MQTT 用戶端": "Enable MQTT client", "否（停用）": "No (disabled)", "是": "Yes", "否": "No", "Broker 主機": "Broker host", "Broker 埠": "Broker port", "用戶名": "Username", "儲存 MQTT 設定": "Save MQTT settings", "網路介面（ET2200 原始設定）": "Network (ET2200 raw settings)", "基礎": "Base", "乙太網": "Ethernet", "串口設定（ET2200 原始設定）": "UART settings (ET2200 raw settings)", "心跳（採集指令）": "Heartbeat (poll commands)", "IO 設定（ET2200 原始設定）": "IO settings (ET2200 raw settings)", "網路連線 / Socket 出口（ET2200 原始設定）": "Sockets (ET2200 raw settings)", "IO 邏輯（8 組）": "IO logic (8 rules)", "系統資訊": "System info", "固件更新": "Firmware update", "上傳並更新": "Upload & update", "尚未上傳": "Not uploaded", "設備密碼": "Device password", "變更密碼": "Change password", "系統命令": "System commands", "重啟 ET2200": "Reboot ET2200", "重啟 add-on": "Restart add-on", "恢復出廠設定": "Factory reset", "已連線": "Connected", "未連線": "Disconnected", "已啟用": "Enabled", "未啟用": "Not enabled", "正常": "OK", "無法連線": "Unreachable", "啟用中": "Enabled", "停用": "Disabled", "編輯 / 寄存器": "Edit / registers", "重新產生實體": "Regenerate entities", "刪除": "Delete", "最新寄存器資料（自動捲動）": "Latest register data (auto-scroll)", "目標裝置（選取後自動帶入站號）": "Target device (fills slave ID automatically)", "RTU 指令 HEX（站號已帶入）": "RTU command HEX (slave ID prefilled)", "— 自訂（不帶站號）—": "— Custom (no slave ID) —", "輪詢週期（秒）": "Poll interval (s)", "本機輪詢（add-on 主動讀取）": "Local polling (add-on reads registers)", "要輪詢的寄存器 key（逗號分隔；空白＝全部啟用）": "Registers to poll (comma-separated keys; blank = all enabled)", "從站位址 (1–247)": "Slave address (1–247)", "起始暫存器（留空＝自動學習）": "Start register (blank = auto learn)", "製造商": "Manufacturer", "型號": "Model", "名稱": "Name", "啟用": "Enable", "寄存器表": "Register table", "關閉": "Close", "取消": "Cancel", "儲存並產生實體": "Save & create entities", "＋ 新增寄存器": "+ Add register", "最後解碼": "Last decoded", "從站": "Slave", "起始": "Start", "已連線 MQTT": "MQTT connected", "未連線 MQTT": "MQTT offline", "已更新站號": "Slave ID updated", "已送出調適指令": "Commissioning command sent", "尚未收到回報…": "No response received yet…", "已停用（不使用 MQTT，也不自動搜尋）": "Disabled (no MQTT, no auto-discovery)", "本機輪詢（是否啟用、輪詢秒數、要輪詢哪些寄存器）現在改在「RS485 裝置」各自裝置的編輯視窗內設定。": "Local polling (enable, interval, registers) is now configured inside each RS485 device's editor.", "送出中…": "Sending…", "送出失敗：": "Send failed: ", "失敗：": "Failed: ", "錯誤：": "Error: ", "ID（小寫英文 / 數字 / 底線）": "ID (lowercase letters / digits / underscore)", "裝置資訊": "Device information", "寄存器表（每條寄存器 → 一個 HA 感測器實體）": "Register table (each register → one HA sensor entity)", "自訂排列": "Customize layout", "完成排列": "Done arranging", "恢復預設": "Reset to default", "可拖曳區塊，或用箭頭調整總覽區塊的順序；排列會自動記住。": "Drag blocks or use the arrows to reorder the overview; the layout is saved automatically.", "⠿ 拖曳排序": "⠿ Drag to reorder", "↑ 上移": "↑ Up", "↓ 下移": "↓ Down", "最新寄存器資料": "Latest register data", "紀錄設定 ▾": "Record settings ▾", "紀錄設定 ▴": "Record settings ▴", "是否紀錄資料": "Record data", "僅記錄以下 RS485 裝置的資料": "Only record data for these RS485 devices", "已恢復預設排列": "Default layout restored", "儲存紀錄設定失敗: ": "Failed to save record settings: ", "關閉後只停止新增「最近幀記錄」與裝置資料紀錄，仍會持續解碼與發佈狀態。": "When off, new recent frames and device data logs stop being recorded; decoding and state publishing continue.", "目前沒有已設定或已收到的 RS485 裝置": "No configured or received RS485 devices yet", "日誌": "Logs", "系統日誌": "System log", "清除日誌": "Clear log", "重新整理": "Refresh", "預設": "Default", "警告": "Warning", "資訊": "Info", "網路": "Network", "紀錄篩選設定": "Record filter settings", "▾ 篩選 RS485 裝置": "▾ Filter RS485 devices", "▸ 篩選 RS485 裝置": "▸ Filter RS485 devices", "搜索名稱或站號…": "Search by name or slave ID…", "關閉後只停止新增「最近幀記錄」，RS485 裝置的最新寄存器資料仍會持續更新。": "When off, only new recent frame logs stop; the latest register data on RS485 devices continues to update.", "匯出": "Export", "匯入": "Import", "排序": "Sort", "顯示方式": "View", "輪詢篩選": "Poll filter", "超時": "Timeout", "啟用輪詢": "Enable polling", "套用": "Apply", "結果篩選": "Result filter", "全部": "All", "可解析": "Parsed", "無法解析": "Unparsed", "裝置圖片": "Device image", "套用 URL": "Apply URL", "清除圖片": "Clear image", "複製文字": "Copy text", "下載 .json": "Download .json", "選擇檔案…": "Choose file…", "匯出 RS485 本地設定": "Export RS485 local settings", "匯入 RS485 本地設定": "Import RS485 local settings", "匯出 MQTT 本地設定": "Export MQTT local settings", "匯入 MQTT 本地設定": "Import MQTT local settings", "站號": "Slave ID", "ID": "ID", "詳細": "Detailed", "簡易": "Simple", "未啟用輪詢": "Polling off"};
 const ZHCN_CHARS = {"斷": "断", "優": "优", "驗": "验", "較": "较", "線": "线", "設": "设", "刪": "删", "隱": "隐", "號": "号", "載": "载", "範": "范", "沒": "没", "轉": "转", "礎": "础", "採": "采", "個": "个", "負": "负", "帳": "帐", "題": "题", "點": "点", "階": "阶", "週": "周", "兩": "两", "結": "结", "並": "并", "適": "适", "韌": "韧", "試": "试", "見": "见", "狀": "状", "複": "复", "錯": "错", "額": "额", "際": "际", "輸": "输", "顯": "显", "間": "间", "項": "项", "內": "内", "則": "则", "尋": "寻", "隨": "随", "讀": "读", "冊": "册", "補": "补", "態": "态", "製": "制", "長": "长", "網": "网", "輪": "轮", "處": "处", "進": "进", "謹": "谨", "靜": "静", "識": "识", "遠": "远", "預": "预", "規": "规", "標": "标", "頁": "页", "嘗": "尝", "綴": "缀", "換": "换", "覽": "览", "欄": "栏", "動": "动", "機": "机", "說": "说", "關": "关", "記": "记", "證": "证", "現": "现", "來": "来", "佈": "布", "電": "电", "於": "于", "檔": "档", "議": "议", "摺": "折", "時": "时", "無": "无", "須": "须", "選": "选", "備": "备", "語": "语", "詢": "询", "裡": "里", "縮": "缩", "與": "与", "對": "对", "學": "学", "溫": "温", "擴": "扩", "會": "会", "產": "产", "組": "组", "廠": "厂", "單": "单", "響": "响", "應": "应", "暫": "暂", "圍": "围", "誤": "误", "裝": "装", "啟": "启", "傳": "传", "義": "义", "錄": "录", "報": "报", "體": "体", "測": "测", "聽": "听", "實": "实", "嗎": "吗", "圓": "圆", "請": "请", "變": "变", "寫": "写", "戶": "户", "過": "过", "輯": "辑", "數": "数", "幀": "帧", "攜": "携", "條": "条", "擬": "拟", "後": "后", "協": "协", "資": "资", "為": "为", "雙": "双", "連": "连", "徑": "径", "檢": "检", "發": "发", "總": "总", "編": "编", "捲": "卷", "憶": "忆", "訊": "讯", "這": "这", "統": "统", "熱": "热", "視": "视", "儲": "储", "閘": "闸", "級": "级", "開": "开", "敗": "败", "訂": "订", "閱": "阅", "擇": "择", "習": "习", "將": "将", "閾": "阈", "監": "监", "確": "确", "參": "参", "帶": "带", "復": "复", "邏": "逻", "離": "离", "稱": "称", "類": "类", "註": "注", "從": "从", "調": "调", "碼": "码", "閉": "闭", "別": "别"};
 
 let UI_LANG = "zh-TW";
@@ -647,27 +731,101 @@ async function loadMeta() {
   const j = await api("api/meta");
   TYPES = j.types; DCLASSES = j.device_classes; SCLASSES = j.state_classes;
 }
+function saveDevicePrefs() {
+  try {
+    localStorage.setItem("et2200_dev_sort_mode", DEVICE_SORT_MODE);
+    localStorage.setItem("et2200_dev_sort_dir", DEVICE_SORT_DIR);
+    localStorage.setItem("et2200_dev_view_mode", DEVICE_VIEW_MODE);
+    localStorage.setItem("et2200_dev_poll_filter", DEVICE_POLL_FILTER);
+    localStorage.setItem("et2200_dev_manual_order", JSON.stringify(MANUAL_ORDER));
+  } catch (e) {}
+}
+function syncDeviceToolbar() {
+  const sm = $("dev-sort-mode"), vm = $("dev-view-mode"), pf = $("dev-poll-filter"), sd = $("dev-sort-dir");
+  if (sm) sm.value = DEVICE_SORT_MODE;
+  if (vm) vm.value = DEVICE_VIEW_MODE;
+  if (pf) pf.value = DEVICE_POLL_FILTER;
+  if (sd) { sd.textContent = DEVICE_SORT_DIR === "asc" ? "↑ 升冪" : "↓ 降冪"; sd.disabled = DEVICE_SORT_MODE === "manual"; }
+}
+function onDevSortModeChange() { DEVICE_SORT_MODE = $("dev-sort-mode").value; saveDevicePrefs(); syncDeviceToolbar(); renderDeviceList(); }
+function toggleDevSortDir() { DEVICE_SORT_DIR = DEVICE_SORT_DIR === "asc" ? "desc" : "asc"; saveDevicePrefs(); syncDeviceToolbar(); renderDeviceList(); }
+function onDevViewModeChange() { DEVICE_VIEW_MODE = $("dev-view-mode").value; saveDevicePrefs(); renderDeviceList(); }
+function onDevPollFilterChange() { DEVICE_POLL_FILTER = $("dev-poll-filter").value; saveDevicePrefs(); renderDeviceList(); }
+function getManualOrderIds() {
+  const ids = (DEVICES || []).map(d => d.id);
+  const out = MANUAL_ORDER.filter(x => ids.includes(x));
+  ids.forEach(x => { if (!out.includes(x)) out.push(x); });
+  return out;
+}
+function saveManualOrder(ids) { MANUAL_ORDER = ids; try { localStorage.setItem("et2200_dev_manual_order", JSON.stringify(ids)); } catch (e) {} }
+function moveDeviceOrder(id, dir) {
+  const full = getManualOrderIds();
+  const all = full.map(x => DEVICES.find(d => d.id === x)).filter(Boolean);
+  let shown = all;
+  if (DEVICE_POLL_FILTER === "on") shown = shown.filter(d => d.local_poll !== false);
+  else if (DEVICE_POLL_FILTER === "off") shown = shown.filter(d => d.local_poll === false);
+  const i = shown.findIndex(d => d.id === id); if (i < 0) return;
+  const j = i + dir; if (j < 0 || j >= shown.length) return;
+  const a = full.indexOf(id), b = full.indexOf(shown[j].id);
+  if (a < 0 || b < 0) return;
+  [full[a], full[b]] = [full[b], full[a]];
+  saveManualOrder(full); renderDeviceList();
+}
+function filteredSortedDevices() {
+  let arr = (DEVICES || []).slice();
+  if (DEVICE_POLL_FILTER === "on") arr = arr.filter(d => d.local_poll !== false);
+  else if (DEVICE_POLL_FILTER === "off") arr = arr.filter(d => d.local_poll === false);
+  if (DEVICE_SORT_MODE === "manual") {
+    const ord = getManualOrderIds();
+    arr.sort((a, b) => ord.indexOf(a.id) - ord.indexOf(b.id));
+  } else {
+    const field = DEVICE_SORT_MODE; const dir = DEVICE_SORT_DIR === "desc" ? -1 : 1;
+    arr.sort((a, b) => {
+      let cmp = 0;
+      if (field === "slave_id") cmp = (Number(a.slave_id) || 0) - (Number(b.slave_id) || 0);
+      else cmp = String(a[field] ?? "").localeCompare(String(b[field] ?? ""), "zh-TW", { numeric: true, sensitivity: "base" });
+      if (cmp === 0) cmp = String(a.id || "").localeCompare(String(b.id || ""));
+      return cmp * dir;
+    });
+  }
+  return arr;
+}
 async function loadDevices() {
   const j = await api("api/devices");
-  DEVICES = j.devices; window._LASTVALS = j.last_values || {};
-  const DL = j.device_log || {};
-  const box = $("device-list"); const lv = window._LASTVALS;
+  DEVICES = j.devices; window._LASTVALS = j.last_values || {}; window._DL = j.device_log || {};
+  syncDeviceToolbar();
+  renderDeviceList();
+  fillDebugDevices();
+  renderRecordPanel();
+}
+function renderDeviceList() {
+  const box = $("device-list"); if (!box) return;
+  const lv = window._LASTVALS || {}; const DL = window._DL || {};
   if (!DEVICES.length) { box.innerHTML = '<div class="card muted">尚未新增任何 RS485 裝置。點「新增 RS485 裝置」開始。</div>'; return; }
-  box.innerHTML = DEVICES.map(d => {
+  const list = filteredSortedDevices();
+  if (!list.length) { box.innerHTML = '<div class="card muted">目前沒有符合篩選條件的裝置。</div>'; return; }
+  box.innerHTML = list.map(d => {
     const last = lv[d.id];
     const vals = (last && last.values) || {};
     const vhtml = Object.keys(vals).length ? Object.entries(vals).map(([k, v]) => `<div class="value"><b>${esc(fmtVal(v))}</b>${esc(k)}</div>`).join("") : '<span class="muted small">尚未收到資料</span>';
+    if (DEVICE_VIEW_MODE === "simple") {
+      const img = d.image ? `<img class="simple-device-img" src="${esc(d.image)}" alt="${esc(d.name || d.id)}">` : `<div class="simple-device-img simple-placeholder">${esc(d.name || d.id)}</div>`;
+      return `<div class="device simple-device">${img}<div class="simple-device-body"><div class="values">${vhtml}</div><button class="ghost" onclick="openEditor('${esc(d.id)}')">編輯</button></div></div>`;
+    }
     const regs = (d.registers || []).map(r => `<tr><td class="mono">${esc(r.key)}</td><td>${esc(r.name)}</td><td>${esc(r.address)}</td><td>${esc(r.function)}</td><td>${esc(r.type)}</td><td>${esc(r.scale)}</td><td>${esc(r.unit)}</td><td>${esc(r.device_class || "")}</td><td>${r.enabled === false ? "✗" : "✓"}</td></tr>`).join("");
     const logs = (DL[d.id] || []).slice().reverse();
     const loghtml = logs.length ? logs.map(e => `<div class="logline"><span class="muted">${ts(e.ts)}</span> ${Object.entries(e.values || {}).map(([k, v]) => esc(k) + " " + esc(fmtVal(v))).join(" ・ ")}<div class="mono muted">${esc(e.frame)}${e.via ? " ・ " + esc(e.via) : ""}</div></div>`).join("") : '<div class="muted small">尚無資料</div>';
+    const thumb = d.image ? `<div class="device-thumb"><img src="${esc(d.image)}" alt="${esc(d.name || d.id)}"></div>` : "";
+    const moveBtns = DEVICE_SORT_MODE === "manual" ? `<button class="ghost" onclick="moveDeviceOrder('${esc(d.id)}',-1)">↑ 上移</button><button class="ghost" onclick="moveDeviceOrder('${esc(d.id)}',1)">↓ 下移</button>` : "";
     return `<div class="device"><div class="device-flex"><div class="device-main">
-      <div class="row"><h3>${esc(d.name)} <span class="pill ${d.enabled === false ? "bad" : "ok"}">${d.enabled === false ? "停用" : "啟用中"}</span> <span class="pill ${d.local_poll === false ? "bad" : "ok"}">本機輪詢 ${d.local_poll === false ? "停用" : "啟用"}</span></h3><div class="spacer"></div>
+      <div class="row">${thumb}<h3>${esc(d.name)} <span class="pill ${d.enabled === false ? "bad" : "ok"}">${d.enabled === false ? "停用" : "啟用中"}</span> <span class="pill ${d.local_poll === false ? "bad" : "ok"}">本機輪詢 ${d.local_poll === false ? "停用" : "啟用"}</span></h3><div class="spacer"></div>
         <span class="muted small">ID: <span class="mono">${esc(d.id)}</span> ・ 從站 ${esc(d.slave_id)} ・ 起始 ${esc(d.start_address)}</span></div>
       <div class="muted small">${esc(d.manufacturer || "")} ${esc(d.model || "")}</div>
       <div class="values">${vhtml}</div>
       <details ${OPEN_REGS.has(d.id) ? "open" : ""} ontoggle="onRegToggle('${esc(d.id)}', this.open)"><summary class="small muted" style="cursor:pointer">寄存器表（${(d.registers || []).length}）</summary>
         <table style="margin-top:6px"><thead><tr><th>key</th><th>名稱</th><th>位址</th><th>功能碼</th><th>型別</th><th>縮放</th><th>單位</th><th>device_class</th><th>啟用</th></tr></thead><tbody>${regs}</tbody></table></details>
       <div class="row" style="margin-top:10px">
+        ${moveBtns}
         <button class="ghost" onclick="openEditor('${esc(d.id)}')">編輯 / 寄存器</button>
         <button class="ghost" onclick="publishDiscovery('${esc(d.id)}')">重新產生實體</button>
         <button class="danger" onclick="deleteDevice('${esc(d.id)}')">刪除</button>
@@ -677,14 +835,26 @@ async function loadDevices() {
     </div>`;
   }).join("");
   box.querySelectorAll(".devlog-body").forEach(el => { el.scrollTop = el.scrollHeight; });
-  fillDebugDevices();
-  renderRecordPanel();
 }
 
 function toggleDevlog(id) {
   if (DEVLOG_COLLAPSED.has(id)) DEVLOG_COLLAPSED.delete(id); else DEVLOG_COLLAPSED.add(id);
   try { localStorage.setItem("et2200_devlog_collapsed", JSON.stringify(Array.from(DEVLOG_COLLAPSED))); } catch (e) {}
   loadDevices();
+}
+function frameTableHtml(frames) {
+  return frames.length ? `<table><thead><tr><th>時間</th><th>來源</th><th>HEX</th><th>結果</th></tr></thead><tbody>` + frames.map(x => `<tr><td>${ts(x.ts)}</td><td>${esc(x.via)}${x.topic ? " " + esc(x.topic) : ""}</td><td class="mono">${esc(x.hex)}</td><td>${x.ok ? '<span class="pill ok">解碼</span>' : '<span class="pill bad">' + esc(x.error) + "</span>"}</td></tr>`).join("") + "</tbody></table>" : '<span class="muted">尚無資料</span>';
+}
+function filterFrames(frames) {
+  if (FRAME_RESULT_FILTER === "unparsed") return frames.filter(x => !x.ok);
+  if (FRAME_RESULT_FILTER === "parsed") return frames.filter(x => x.ok);
+  return frames;
+}
+function onFrameFilterChange() {
+  FRAME_RESULT_FILTER = $("frame-result-filter").value;
+  try { localStorage.setItem("et2200_frame_result_filter", FRAME_RESULT_FILTER); } catch (e) {}
+  if (STATUS) renderStatus();
+  const sel = $("frame-result-filter"); if (sel) sel.value = FRAME_RESULT_FILTER;
 }
 function renderStatus() {
   const s = STATUS; if (!s) return;
@@ -724,7 +894,7 @@ function renderStatus() {
     ["連線方式", mq.mode === "manual" ? "手動設定" : "自動搜尋 Supervisor"],
     ["ET2200 資料出口（Socket）", ((et.sockets || []).filter(x => x.type > 0).length ? ('<span class="pill ok">' + (et.sockets || []).filter(x => x.type > 0).length + ' 條啟用</span>') : '<span class="pill bad">全部停用 — ET2200 無法送出 RS485 資料</span>')],
     ["訂閱 topics", '<span class="mono">' + esc((mq.topics || []).join(", ")) + "</span>"],
-    ["本機輪詢", poll.enabled ? ('<span class="pill ok">啟用</span> ' + esc(poll.count) + ' 台（各裝置設定）・ 已送出 ' + esc(((poll.stats || {}).sent) || 0) + ' 次') : '未啟用'],
+    ["本機輪詢", poll.enabled ? ('<span class="pill ok">啟用</span> ' + esc(poll.count) + ' 台順序輪詢・超時 ' + esc(poll.timeout ?? 3) + ' 秒・已送出 ' + esc(((poll.stats || {}).sent) || 0) + ' 次') : (poll.global_enabled === false ? '全域已停用' : '未啟用')],
     ["TCP 接收", tcpTxt],
     ["UDP 接收", udpTxt],
     ["Discovery prefix", esc((s.settings || {}).discovery_prefix || "")],
@@ -743,7 +913,13 @@ function renderStatus() {
     $("set-udp-port").value = (st.udp_listen_port === undefined ? 19001 : st.udp_listen_port);
     $("set-rx-status").textContent = "TCP " + (tcpS.running ? "監聽 " + tcpS.port : "未監聽") + " ・ UDP " + (udpS.running ? "監聽 " + udpS.port : "未監聽");
   }
-
+  const stP = s.settings || {};
+  if (!window._pollDirty) {
+    const pe = $("poll-enabled"), pt = $("poll-timeout");
+    if (pe) pe.checked = stP.poll_enabled !== false;
+    if (pt) pt.value = stP.poll_timeout ?? 3;
+  }
+  const frf = $("frame-result-filter"); if (frf) frf.value = FRAME_RESULT_FILTER;
   const hb = et.heartbeat || [];
   $("hb-box").innerHTML = hb.length ? `<table><thead><tr><th>#</th><th>啟用</th><th>週期(s)</th><th>採集指令 (HEX)</th><th>解碼</th></tr></thead><tbody>` + hb.map((e, i) => {
     let desc = ""; try { const p = parseReq(e.pkg); if (p) desc = `從站 ${p.slave} ・ 功能碼 ${String(p.function).padStart(2,"0")}H ・ 起始 ${p.start} ・ 數量 ${p.count}`; } catch (x) {}
@@ -754,8 +930,8 @@ function renderStatus() {
   $("sock-box").innerHTML = socks.length ? `<table><thead><tr><th>出口</th><th>類型</th><th>狀態</th><th>位址</th><th>埠</th></tr></thead><tbody>` + socks.map(x => `<tr><td>${x.index}</td><td>${["停用","TCP","UDP","MQTT"][x.type] !== undefined ? ["停用","TCP","UDP","MQTT"][x.type] : x.type}</td><td>${x.status ? '<span class="pill ok">已連線</span>' : '<span class="pill bad">未連線</span>'}</td><td>${esc(x.addr)}</td><td>${esc(x.port)}</td></tr>`).join("") + "</tbody></table>" : '<span class="muted">無資料</span>';
 
   const f = s.frames || [];
-  $("frames-box").innerHTML = f.length ? `<table><thead><tr><th>時間</th><th>來源</th><th>HEX</th><th>結果</th></tr></thead><tbody>` + f.map(x => `<tr><td>${ts(x.ts)}</td><td>${esc(x.via)}${x.topic ? " " + esc(x.topic) : ""}</td><td class="mono">${esc(x.hex)}</td><td>${x.ok ? '<span class="pill ok">解碼</span>' : '<span class="pill bad">' + esc(x.error) + "</span>"}</td></tr>`).join("") + "</tbody></table>" : '<span class="muted">尚無資料</span>';
-  $("frames-box2").innerHTML = $("frames-box").innerHTML;
+  $("frames-box").innerHTML = frameTableHtml(f);
+  $("frames-box2").innerHTML = frameTableHtml(filterFrames(f));
 
   updateDebugOutput();
   renderRecordPanel();
@@ -808,28 +984,51 @@ function openEditor(id) {
   EDIT_ID = id; $("ed-msg").innerHTML = ""; $("ed-regs-body").innerHTML = "";
   const d = id ? DEVICES.find(x => x.id === id) : null;
   $("ed-title").textContent = d ? ("編輯裝置：" + d.name) : "新增 RS485 裝置";
-  $("ed-id").value = d ? d.id : ""; $("ed-id").disabled = !!d;
+  $("ed-id").value = d ? d.id : ""; $("ed-id").disabled = false;
   $("ed-name").value = d ? d.name : ""; $("ed-slave").value = d ? d.slave_id : "";
   $("ed-start").value = d ? (d.start_address ?? "") : "";
   $("ed-mfr").value = d ? (d.manufacturer || "") : ""; $("ed-model").value = d ? (d.model || "") : "";
   $("ed-enabled").value = String(d ? d.enabled !== false : true);
   $("ed-poll").value = String(d ? d.local_poll !== false : true);
-  $("ed-poll-interval").value = d ? (d.poll_interval ?? 3) : "";
   $("ed-poll-regs").value = d ? ((d.poll_registers || []).join(",")) : "";
+  EDIT_IMAGE = (d && d.image) ? String(d.image) : "";
+  $("ed-image-url").value = /^https?:\/\//i.test(EDIT_IMAGE) ? EDIT_IMAGE : "";
+  $("ed-image-file").value = "";
+  renderEditImage();
   (d ? (d.registers || []) : []).forEach(r => addRegRow(r));
   $("editor").classList.add("open");
 }
+function renderEditImage() {
+  const box = $("ed-image-preview"); if (!box) return;
+  box.innerHTML = EDIT_IMAGE ? `<img src="${esc(EDIT_IMAGE)}" alt="裝置圖片預覽">` : '<span class="muted small">尚未設定圖片</span>';
+}
+function edImageFileChanged(inp) {
+  const f = inp.files && inp.files[0]; if (!f) return;
+  if (!String(f.type || "").startsWith("image/")) { toast("請選擇圖片檔案", true); return; }
+  if (f.size > 1.2 * 1024 * 1024) { toast("圖片檔案過大（上限 1.2 MB）", true); inp.value = ""; return; }
+  const r = new FileReader();
+  r.onload = () => { EDIT_IMAGE = String(r.result || ""); $("ed-image-url").value = ""; renderEditImage(); };
+  r.readAsDataURL(f);
+}
+function edImageUrlApply() {
+  const u = $("ed-image-url").value.trim();
+  if (!/^https?:\/\//i.test(u)) { toast("圖片 URL 需以 http:// 或 https:// 開頭", true); return; }
+  EDIT_IMAGE = u; renderEditImage();
+}
+function edImageClear() { EDIT_IMAGE = ""; $("ed-image-url").value = ""; $("ed-image-file").value = ""; renderEditImage(); }
 function closeEditor() { $("editor").classList.remove("open"); }
 async function saveDevice() {
-  const body = { id: $("ed-id").value.trim().toLowerCase(), name: $("ed-name").value.trim(), slave_id: Number($("ed-slave").value),
+  const newId = $("ed-id").value.trim().toLowerCase();
+  if (DEVICES.some(d => d.id === newId && d.id !== EDIT_ID)) { toast("裝置 ID 已存在，禁止使用", true); return; }
+  const body = { id: newId, name: $("ed-name").value.trim(), slave_id: Number($("ed-slave").value),
     start_address: $("ed-start").value === "" ? null : Number($("ed-start").value), manufacturer: $("ed-mfr").value.trim(), model: $("ed-model").value.trim(),
     enabled: $("ed-enabled").value === "true", local_poll: $("ed-poll").value === "true",
-    poll_interval: Number($("ed-poll-interval").value || 3),
-    poll_registers: $("ed-poll-regs").value.split(",").map(s => s.trim()).filter(Boolean), registers: collectRegs() };
+    poll_registers: $("ed-poll-regs").value.split(",").map(s => s.trim()).filter(Boolean), registers: collectRegs(), image: EDIT_IMAGE || "" };
   try {
-    let r;
+    let r; const oldId = EDIT_ID;
     if (EDIT_ID) r = await api("api/devices/" + encodeURIComponent(EDIT_ID), {method: "PUT", body: JSON.stringify(body)});
     else r = await api("api/devices", {method: "POST", body: JSON.stringify(body)});
+    if (oldId && oldId !== body.id) saveManualOrder(getManualOrderIds().map(x => x === oldId ? body.id : x));
     toast("已儲存，已發佈 " + (r.discovery_topics || []).length + " 個實體設定");
     closeEditor(); await loadAll();
   } catch (e) { $("ed-msg").innerHTML = '<span style="color:#c0392b">儲存失敗：' + esc(e.message) + "</span>"; toast("儲存失敗: " + e.message, true); }
@@ -911,6 +1110,106 @@ async function loadLogs() {
 async function clearLogs() {
   if (!confirm("確定清除所有系統日誌？")) return;
   try { await api("api/logs/clear", {method: "POST", body: "{}"}); await loadLogs(); toast("系統日誌已清除"); } catch (e) { toast("清除失敗：" + e.message, true); }
+}
+
+function markPollDirty() { window._pollDirty = true; }
+async function savePollSettings() {
+  const enabled = $("poll-enabled") ? $("poll-enabled").checked : true;
+  const timeout = Number($("poll-timeout") ? $("poll-timeout").value : 3);
+  if (!Number.isFinite(timeout) || timeout < 0.1 || timeout > 3600) { toast("超時秒數需 0.1~3600", true); return; }
+  try {
+    await api("api/poll-settings", { method: "POST", body: JSON.stringify({ enabled, timeout }) });
+    window._pollDirty = false; toast("輪詢設定已套用"); await loadAll();
+  } catch (e) { toast("套用失敗：" + e.message, true); }
+}
+
+function openTextIo(opts) {
+  TEXTIO_ON_IMPORT = opts.onImport || null; TEXTIO_FILENAME = opts.filename || "et2200_settings.json";
+  $("textio-title").textContent = opts.title || "設定文字";
+  $("textio-help").textContent = opts.help || "";
+  const ta = $("textio-text"); ta.value = opts.text || ""; ta.readOnly = !opts.onImport;
+  $("textio-copy").style.display = opts.onImport ? "none" : "";
+  $("textio-download").style.display = opts.onImport ? "none" : "";
+  $("textio-import-btn").style.display = opts.onImport ? "" : "none";
+  $("textio-file-label").style.display = opts.onImport ? "" : "none";
+  $("textio-file").value = "";
+  $("textio-modal").classList.add("open");
+  setTimeout(() => { if (opts.onImport) ta.focus(); }, 30);
+}
+function closeTextIo() { $("textio-modal").classList.remove("open"); TEXTIO_ON_IMPORT = null; }
+function copyTextIo() {
+  const ta = $("textio-text"); const txt = ta.value;
+  const done = () => toast("已複製到剪貼簿");
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => { ta.select(); document.execCommand("copy"); done(); });
+  else { ta.select(); document.execCommand("copy"); done(); }
+}
+function downloadTextIo() {
+  const blob = new Blob([$("textio-text").value], {type: "application/json;charset=utf-8"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = TEXTIO_FILENAME || "et2200_settings.json";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function textIoFileChosen(inp) {
+  const f = inp.files && inp.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { $("textio-text").value = String(r.result || ""); }; r.readAsText(f, "utf-8");
+}
+async function submitTextIo() {
+  if (!TEXTIO_ON_IMPORT) return;
+  const txt = $("textio-text").value.trim(); if (!txt) { toast("請貼上或選擇要匯入的設定文字", true); return; }
+  try { const res = await TEXTIO_ON_IMPORT(txt); if (res !== false) closeTextIo(); }
+  catch (e) { toast("匯入失敗：" + e.message, true); }
+}
+
+function exportRs485() {
+  const s = (STATUS && STATUS.settings) || {};
+  const devices = (DEVICES || []).map(d => { const c = JSON.parse(JSON.stringify(d)); delete c.poll_interval; return c; });
+  const bundle = { type: "et2200_rs485_settings", version: 1, exported_at: new Date().toISOString(),
+    polling: { enabled: s.poll_enabled !== false, timeout: Number(s.poll_timeout ?? 3) },
+    preferences: { sort_mode: DEVICE_SORT_MODE, sort_dir: DEVICE_SORT_DIR, view_mode: DEVICE_VIEW_MODE, poll_filter: DEVICE_POLL_FILTER, manual_order: getManualOrderIds() },
+    devices };
+  openTextIo({ title: "匯出 RS485 本地設定", help: "以下是本地 RS485 設定文字（JSON）。可複製或下載保存；匯入時會取代目前所有 RS485 裝置。", text: JSON.stringify(bundle, null, 2), filename: "et2200_rs485_settings.json" });
+}
+function importRs485() {
+  openTextIo({ title: "匯入 RS485 本地設定", help: "貼上先前匯出的 JSON 文字，或按「選擇檔案…」。匯入會取代目前所有 RS485 裝置設定。", text: "", mode: "import", filename: "et2200_rs485_settings.json",
+    onImport: async (txt) => {
+      let data; try { data = JSON.parse(txt); } catch (e) { throw new Error("JSON 格式錯誤：" + e.message); }
+      const devices = Array.isArray(data) ? data : (data && data.devices);
+      if (!Array.isArray(devices)) throw new Error("找不到 devices 陣列");
+      if (!confirm("確定匯入 " + devices.length + " 台 RS485 裝置？這會取代目前所有裝置設定，且重新產生 MQTT Discovery。")) return false;
+      await api("api/devices/import", { method: "POST", body: JSON.stringify({ devices }) });
+      if (data && data.polling) { const t = Number(data.polling.timeout); if (t >= 0.1 && t <= 3600) await api("api/poll-settings", { method: "POST", body: JSON.stringify({ enabled: data.polling.enabled !== false, timeout: t }) }); }
+      if (data && data.preferences) {
+        const p = data.preferences;
+        if (["manual","slave_id","id","name","manufacturer","model"].includes(p.sort_mode)) DEVICE_SORT_MODE = p.sort_mode;
+        if (["asc","desc"].includes(p.sort_dir)) DEVICE_SORT_DIR = p.sort_dir;
+        if (["detailed","simple"].includes(p.view_mode)) DEVICE_VIEW_MODE = p.view_mode;
+        if (["all","on","off"].includes(p.poll_filter)) DEVICE_POLL_FILTER = p.poll_filter;
+        if (Array.isArray(p.manual_order)) MANUAL_ORDER = p.manual_order;
+        saveDevicePrefs();
+      }
+      window._pollDirty = false; toast("已匯入 RS485 設定"); await loadAll(); return true;
+    } });
+}
+function exportMqttSettings() {
+  const s = (STATUS && STATUS.settings) || {};
+  const data = { type: "et2200_mqtt_settings", version: 1, exported_at: new Date().toISOString(),
+    mqtt_mode: s.mqtt_mode || "auto", mqtt_client_host: s.mqtt_client_host || "", mqtt_client_port: Number(s.mqtt_client_port || 1883),
+    mqtt_client_username: s.mqtt_client_username || "", mqtt_client_password: s.mqtt_client_password || "",
+    mqtt_client_client_id: s.mqtt_client_client_id || "", mqtt_topics: s.mqtt_topics || "" };
+  openTextIo({ title: "匯出 MQTT 本地設定", help: "以下是本機 add-on 的 MQTT 設定文字（JSON），含連線密碼，請妥善保管。", text: JSON.stringify(data, null, 2), filename: "et2200_mqtt_settings.json" });
+}
+function importMqttSettings() {
+  openTextIo({ title: "匯入 MQTT 本地設定", help: "貼上先前匯出的 MQTT 設定 JSON 文字，或按「選擇檔案…」。匯入後會立即套用並重新連線。", text: "", mode: "import", filename: "et2200_mqtt_settings.json",
+    onImport: async (txt) => {
+      let d; try { d = JSON.parse(txt); } catch (e) { throw new Error("JSON 格式錯誤：" + e.message); }
+      if (!d || typeof d !== "object" || Array.isArray(d)) throw new Error("匯入資料格式錯誤");
+      const keys = ["mqtt_mode","mqtt_client_host","mqtt_client_port","mqtt_client_username","mqtt_client_password","mqtt_client_client_id","mqtt_topics"];
+      const body = {}; keys.forEach(k => { if (d[k] !== undefined) body[k] = d[k]; });
+      if (!Object.keys(body).length) throw new Error("找不到 MQTT 設定欄位");
+      if (body.mqtt_mode !== undefined && !["auto","manual"].includes(body.mqtt_mode)) throw new Error("mqtt_mode 只能是 auto 或 manual");
+      if (!confirm("確定匯入 MQTT 設定？這會取代目前的 MQTT 設定並重新連線。")) return false;
+      await api("api/settings", { method: "POST", body: JSON.stringify(body) });
+      window._mqttDirty = false; toast("已匯入 MQTT 設定"); await loadAll(); return true;
+    } });
 }
 
 async function saveSettings() {

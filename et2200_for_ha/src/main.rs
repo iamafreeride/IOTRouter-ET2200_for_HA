@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.2.0";
+const VERSION: &str = "2.3.0";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -149,10 +149,15 @@ fn validate_device(device: &Value) -> Result<(), String> {
             }
         }
     }
-    if let Some(pi) = device.get("poll_interval") { if !pi.is_null() && pi.as_str() != Some("") {
-        let v = jf(Some(pi)).ok_or("poll_interval must be a number")?;
-        if !(1.0..=3600.0).contains(&v) { return Err("poll_interval must be 1..3600 seconds".into()); }
-    }}
+    if let Some(img) = device.get("image") {
+        if !img.is_null() {
+            let s = img.as_str().ok_or("image must be a text URL or data URL")?;
+            if s.len() > 2_000_000 { return Err("image is too large (max 2 MB encoded)".into()); }
+            if !s.is_empty() && !(s.starts_with("data:image/") || s.starts_with("http://") || s.starts_with("https://")) {
+                return Err("image must be a data:image/... URL, http(s) URL, or empty".into());
+            }
+        }
+    }
     Ok(())
 }
 
@@ -168,7 +173,8 @@ fn default_settings() -> Value {
         "mqtt_topics": "ET2200/+/+/pub/#, ET2200/+/+/pub/+",
         "tcp_listen_enabled": true, "tcp_listen_port": 19000,
         "udp_listen_enabled": true, "udp_listen_port": 19001,
-        "frame_record_enabled": true, "frame_record_exclude_slaves": []
+        "frame_record_enabled": true, "frame_record_exclude_slaves": [],
+        "poll_enabled": true, "poll_timeout": 3
     })
 }
 
@@ -195,6 +201,8 @@ struct State {
     system_log: VecDeque<Value>,
     et_last_ok: Option<bool>,
     net_online: Option<bool>,
+    poll_cursor: Option<String>,
+    poll_pending: Option<Value>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -259,7 +267,7 @@ impl App {
                 for dev in arr.iter_mut() {
                     let dm = ensure_obj(dev);
                     if !dm.contains_key("local_poll") { dm.insert("local_poll".into(), json!(true)); }
-                    if !dm.contains_key("poll_interval") { dm.insert("poll_interval".into(), json!(3)); }
+                    dm.remove("poll_interval");
                     if !dm.contains_key("poll_registers") { dm.insert("poll_registers".into(), json!([])); }
                 }
             }
@@ -281,6 +289,7 @@ impl App {
                 poll_stats: json!({"last_ts": 0.0, "sent": 0, "requests": 0, "topics": []}),
                 last_poll: HashMap::new(), last_ingest: None,
                 system_log, et_last_ok: None, net_online: None,
+                poll_cursor: None, poll_pending: None,
             }),
             mqtt: Mutex::new(None), mqtt_info: Mutex::new(json!({"host": "", "port": 1883, "username": "", "topics": [], "last_error": null})),
             discovery_debug: Mutex::new(json!({})), receivers: Mutex::new(Receivers::default()),
@@ -489,33 +498,64 @@ impl App {
     }
 
     fn poll_tick(&self) {
-        let due: Vec<Value>;
-        {
-            let st = self.state.lock().unwrap();
-            if self.mqtt.lock().unwrap().is_none() { return; }
-            let now = now_ts();
-            let mut d = Vec::new();
-            for dev in st.config.get("devices").and_then(|v| v.as_array()).cloned().unwrap_or_default() {
-                if !jbool(dev.get("enabled"), true) || dev.get("local_poll").and_then(|x| x.as_bool()) == Some(false) { continue; }
-                let iv = dev.get("poll_interval").and_then(|x| jf(Some(x))).unwrap_or(3.0).clamp(1.0, 3600.0);
-                let id = jstr(dev.get("id"));
-                let last = *st.last_poll.get(&id).unwrap_or(&0.0);
-                if now - last >= iv { d.push(dev); }
-            }
-            due = d;
-        }
-        if due.is_empty() { return; }
-        let requests = self.poll_requests(&due);
-        let topics = self.poll_topics();
-        let mut sent = 0u64;
-        if !topics.is_empty() {
-            for t in &topics { for req in &requests { if self.mqtt_publish_bytes(t, req.clone(), false) { sent += 1; } } }
-        }
-        let ids: Vec<String> = due.iter().map(|d| jstr(d.get("id"))).collect();
         let mut st = self.state.lock().unwrap();
+        let settings = st.config.get("settings").cloned().unwrap_or_else(|| json!({}));
+        let global_enabled = jbool(settings.get("poll_enabled"), true);
+        let timeout = jf(settings.get("poll_timeout")).unwrap_or(3.0).clamp(0.1, 3600.0);
+        if !global_enabled { st.poll_pending = None; return; }
+        if !self.mqtt_connected() { st.poll_pending = None; return; }
+        let topics = Self::poll_topics_locked(&st);
+        if topics.is_empty() { st.poll_pending = None; return; }
+        let mut pollable: Vec<Value> = st.config.get("devices").and_then(|v| v.as_array())
+            .map(|a| a.iter().filter(|d| jbool(d.get("enabled"), true) && d.get("local_poll").and_then(|x| x.as_bool()) != Some(false)).cloned().collect())
+            .unwrap_or_default();
+        pollable.sort_by_key(|d| jint(d.get("slave_id")).unwrap_or(9999));
+        if pollable.is_empty() { st.poll_pending = None; st.poll_cursor = None; return; }
         let now = now_ts();
-        for id in &ids { st.last_poll.insert(id.clone(), now); }
-        st.poll_stats = json!({"last_ts": now, "sent": sent, "requests": requests.len(), "topics": topics, "devices": ids});
+        let next_id = |cur: &str, list: &Vec<Value>| -> String {
+            let ids: Vec<String> = list.iter().map(|d| jstr(d.get("id"))).collect();
+            let pos = ids.iter().position(|x| x == cur).unwrap_or(usize::MAX);
+            if pos == usize::MAX || pos + 1 >= ids.len() { ids.first().cloned().unwrap_or_default() } else { ids[pos + 1].clone() }
+        };
+        if let Some(p) = st.poll_pending.clone() {
+            let cur = jstr(p.get("device_id"));
+            if !pollable.iter().any(|d| jstr(d.get("id")) == cur) {
+                st.poll_pending = None; st.poll_cursor = Some(jstr(pollable[0].get("id")));
+            } else {
+                let replies = jint(p.get("replies")).unwrap_or(0);
+                let expected = jint(p.get("expected")).unwrap_or(1).max(1);
+                let started = jf(p.get("started")).unwrap_or(now);
+                if replies >= expected {
+                    st.poll_pending = None; st.poll_cursor = Some(next_id(&cur, &pollable));
+                } else if now - started >= timeout {
+                    let timeouts = jint(st.poll_stats.get("timeouts")).unwrap_or(0) + 1;
+                    st.poll_stats["timeouts"] = json!(timeouts);
+                    st.poll_pending = None; st.poll_cursor = Some(next_id(&cur, &pollable));
+                } else { return; }
+            }
+        }
+        let n = pollable.len();
+        let start_idx = st.poll_cursor.as_deref().and_then(|sid| pollable.iter().position(|d| jstr(d.get("id")) == sid)).unwrap_or(0);
+        let mut chosen_idx: Option<usize> = None;
+        let mut reqs: Vec<Vec<u8>> = Vec::new();
+        for off in 0..n {
+            let idx = (start_idx + off) % n;
+            let r = self.poll_requests(std::slice::from_ref(&pollable[idx]));
+            if !r.is_empty() { chosen_idx = Some(idx); reqs = r; break; }
+        }
+        let Some(idx) = chosen_idx else { st.poll_pending = None; st.poll_cursor = None; return; };
+        let dev = &pollable[idx];
+        let did = jstr(dev.get("id"));
+        let slave = jint(dev.get("slave_id")).unwrap_or(0);
+        let mut sent = 0u64;
+        for tp in &topics { for req in &reqs { if self.mqtt_publish_bytes(tp, req.clone(), false) { sent += 1; } } }
+        let ts = now_ts();
+        let timeouts = jint(st.poll_stats.get("timeouts")).unwrap_or(0);
+        st.poll_pending = Some(json!({"device_id": did, "slave": slave, "started": ts, "expected": reqs.len(), "replies": 0}));
+        st.poll_cursor = Some(did.clone());
+        st.last_poll.insert(did.clone(), ts);
+        let dids = vec![did];
+        st.poll_stats = json!({"last_ts": ts, "sent": sent, "requests": reqs.len(), "topics": topics, "devices": dids, "timeouts": timeouts});
     }
 
     fn handle_frame(&self, payload: &[u8], via: &str, topic: &str) -> Value {
@@ -543,6 +583,12 @@ impl App {
         }
         let slave = json_i(&parsed, "slave");
         let function = json_i(&parsed, "function");
+        if let Some(p) = st.poll_pending.as_mut() {
+            if jint(p.get("slave")) == Some(slave) {
+                let r = jint(p.get("replies")).unwrap_or(0) + 1;
+                p["replies"] = json!(r);
+            }
+        }
         let allow_log = {
             let s = st.config.get("settings");
             let enabled = jbool(s.and_then(|x| x.get("frame_record_enabled")), true);
@@ -806,7 +852,7 @@ impl App {
             let app2 = app.clone();
             tokio::spawn(async move { loop { app2.refresh_et2200().await; tokio::time::sleep(Duration::from_secs(30)).await; } });
             let app3 = app.clone();
-            tokio::spawn(async move { loop { app3.poll_tick(); tokio::time::sleep(Duration::from_secs(1)).await; } });
+            tokio::spawn(async move { loop { app3.poll_tick(); tokio::time::sleep(Duration::from_millis(200)).await; } });
             let app4 = app.clone();
             tokio::spawn(async move {
                 loop {
@@ -847,8 +893,10 @@ impl App {
         let last_error = h.as_ref().and_then(|x| x.last_error.lock().unwrap().clone()).or_else(|| info.get("last_error").and_then(|v| v.as_str()).map(|s| s.to_string()));
         let mode = if jstr(s.get("mqtt_mode")) == "manual" { "manual" } else { "auto" };
         let enabled_devs: Vec<&Value> = devices.iter().filter(|d| jbool(d.get("enabled"), true) && d.get("local_poll").and_then(|x| x.as_bool()) != Some(false)).collect();
+        let global_poll_enabled = jbool(s.get("poll_enabled"), true);
+        let poll_timeout = jf(s.get("poll_timeout")).unwrap_or(3.0);
         let mut poll_devs = Map::new();
-        for d in &devices { poll_devs.insert(jstr(d.get("id")), json!({"enabled": d.get("local_poll").and_then(|x| x.as_bool()) != Some(false), "interval": jf(d.get("poll_interval")).unwrap_or(3.0).clamp(1.0,3600.0), "registers": d.get("poll_registers").cloned().unwrap_or_else(|| json!([]))})); }
+        for d in &devices { poll_devs.insert(jstr(d.get("id")), json!({"enabled": d.get("local_poll").and_then(|x| x.as_bool()) != Some(false), "slave_id": d.get("slave_id"), "registers": d.get("poll_registers").cloned().unwrap_or_else(|| json!([]))})); }
         let dl: Map<String, Value> = st.device_log.iter().map(|(k, v)| (k.clone(), json!(v.iter().take(30).cloned().collect::<Vec<_>>()))).collect();
         let rec = self.receivers.lock().unwrap();
         let mut frame_slaves: Vec<i64> = st.frames_log.iter().filter_map(|r| jint(r.get("slave"))).collect();
@@ -859,7 +907,7 @@ impl App {
             "version": VERSION, "uptime": (now_ts() - self.started) as i64,
             "mqtt": {"connected": connected, "mode": mode, "host": mh, "port": mp, "username": mu, "topics": topics, "last_error": last_error},
             "mqtt_discovery": self.discovery_debug.lock().unwrap().clone(),
-            "local_poll": {"enabled": !enabled_devs.is_empty(), "count": enabled_devs.len(), "devices": poll_devs, "topics": Self::poll_topics_locked(&st), "stats": st.poll_stats},
+            "local_poll": {"enabled": global_poll_enabled && !enabled_devs.is_empty(), "global_enabled": global_poll_enabled, "timeout": poll_timeout, "count": enabled_devs.len(), "devices": poll_devs, "topics": Self::poll_topics_locked(&st), "stats": st.poll_stats},
             "receivers": {"tcp": tojson(&rec.tcp), "udp": udpj},
             "et2200": st.et_cache, "et2200_ts": st.et_cache_ts, "stats": st.stats,
             "device_count": devices.len(), "register_count": regs,
@@ -933,14 +981,14 @@ async fn api_device_create(AxState(app): AxState<AppState>, Json(mut body): Json
     if let Some(m) = body.as_object_mut() {
         m.entry("enabled").or_insert(json!(true));
         m.entry("local_poll").or_insert(json!(true));
-        m.entry("poll_interval").or_insert(json!(3));
         m.entry("poll_registers").or_insert(json!([]));
         m.entry("registers").or_insert(json!([]));
     }
     if let Some(regs) = body.get_mut("registers").and_then(|v| v.as_array_mut()) {
         for reg in regs { if let Some(m) = reg.as_object_mut() { m.entry("enabled").or_insert(json!(true)); m.entry("function").or_insert(json!(4)); m.entry("type").or_insert(json!("uint16")); } }
     }
-    { if let Some(a) = app.state.lock().unwrap().config.get_mut("devices").and_then(|v| v.as_array_mut()) { a.push(body.clone()); } }
+    if let Some(m) = body.as_object_mut() { m.remove("poll_interval"); }
+    { let mut st = app.state.lock().unwrap(); if let Some(a) = st.config.get_mut("devices").and_then(|v| v.as_array_mut()) { a.push(body.clone()); } st.poll_pending = None; st.poll_cursor = None; }
     app.save_config();
     let topics = app.publish_discovery(&body);
     resp(json!({"ok": true, "device": body, "discovery_topics": topics}))
@@ -948,9 +996,23 @@ async fn api_device_create(AxState(app): AxState<AppState>, Json(mut body): Json
 
 async fn api_device_update(AxState(app): AxState<AppState>, AxPath(id): AxPath<String>, Json(mut body): Json<Value>) -> Response {
     if app.get_device(&id).is_none() { return err_resp(StatusCode::NOT_FOUND, "not found"); }
-    if let Some(m) = body.as_object_mut() { m.insert("id".into(), json!(id)); }
+    let new_id = { let v = jstr(body.get("id")).trim().to_lowercase(); if v.is_empty() { id.clone() } else { v } };
+    if let Some(m) = body.as_object_mut() { m.insert("id".into(), json!(new_id)); m.remove("poll_interval"); }
     if let Err(e) = validate_device(&body) { return err_resp(StatusCode::BAD_REQUEST, &e); }
-    { let mut st = app.state.lock().unwrap(); if let Some(arr) = st.config.get_mut("devices").and_then(|v| v.as_array_mut()) { if let Some(pos) = arr.iter().position(|d| jstr(d.get("id")) == id) { arr[pos] = body.clone(); } } }
+    if new_id != id && app.get_device(&new_id).is_some() { return err_resp(StatusCode::CONFLICT, "device id already exists"); }
+    let renamed = new_id != id;
+    if renamed { app.remove_discovery(&id); }
+    {
+        let mut st = app.state.lock().unwrap();
+        if renamed {
+            if let Some(m) = st.last_values.as_object_mut() { if let Some(v) = m.remove(&id) { m.insert(new_id.clone(), v); } }
+            if let Some(old_log) = st.device_log.remove(&id) { st.device_log.insert(new_id.clone(), old_log); }
+        }
+        if let Some(arr) = st.config.get_mut("devices").and_then(|v| v.as_array_mut()) {
+            if let Some(pos) = arr.iter().position(|d| jstr(d.get("id")) == id) { arr[pos] = body.clone(); }
+        }
+        st.poll_pending = None; st.poll_cursor = None;
+    }
     app.save_config();
     let topics = app.publish_discovery(&body);
     resp(json!({"ok": true, "device": body, "discovery_topics": topics}))
@@ -959,9 +1021,44 @@ async fn api_device_update(AxState(app): AxState<AppState>, AxPath(id): AxPath<S
 async fn api_device_delete(AxState(app): AxState<AppState>, AxPath(id): AxPath<String>) -> Response {
     if app.get_device(&id).is_none() { return err_resp(StatusCode::NOT_FOUND, "not found"); }
     app.remove_discovery(&id);
-    { let mut st = app.state.lock().unwrap(); if let Some(arr) = st.config.get_mut("devices").and_then(|v| v.as_array_mut()) { arr.retain(|d| jstr(d.get("id")) != id); } if let Some(m) = st.last_values.as_object_mut() { m.remove(&id); } st.device_log.remove(&id); }
+    { let mut st = app.state.lock().unwrap(); if let Some(arr) = st.config.get_mut("devices").and_then(|v| v.as_array_mut()) { arr.retain(|d| jstr(d.get("id")) != id); } if let Some(m) = st.last_values.as_object_mut() { m.remove(&id); } st.device_log.remove(&id); st.poll_pending = None; st.poll_cursor = None; }
     app.save_config();
     resp(json!({"ok": true}))
+}
+
+async fn api_devices_import(AxState(app): AxState<AppState>, Json(body): Json<Value>) -> Response {
+    let raw = if let Some(a) = body.as_array() { a.clone() } else { body.get("devices").and_then(|v| v.as_array()).cloned().unwrap_or_default() };
+    if raw.len() > 200 { return err_resp(StatusCode::BAD_REQUEST, "too many devices (max 200)"); }
+    let mut devs: Vec<Value> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for mut dev in raw {
+        if let Some(m) = dev.as_object_mut() {
+            m.entry("enabled").or_insert(json!(true));
+            m.entry("local_poll").or_insert(json!(true));
+            m.entry("poll_registers").or_insert(json!([]));
+            m.entry("registers").or_insert(json!([]));
+            m.remove("poll_interval");
+        }
+        if let Some(regs) = dev.get_mut("registers").and_then(|v| v.as_array_mut()) {
+            for reg in regs { if let Some(m) = reg.as_object_mut() { m.entry("enabled").or_insert(json!(true)); m.entry("function").or_insert(json!(4)); m.entry("type").or_insert(json!("uint16")); } }
+        }
+        if let Err(e) = validate_device(&dev) { return err_resp(StatusCode::BAD_REQUEST, &e); }
+        let id = jstr(dev.get("id"));
+        if !seen.insert(id.clone()) { return err_resp(StatusCode::CONFLICT, &format!("裝置 ID 重複：{}", id)); }
+        devs.push(dev);
+    }
+    let old_ids: Vec<String> = app.get_devices().iter().map(|d| jstr(d.get("id"))).collect();
+    for oid in &old_ids { app.remove_discovery(oid); }
+    {
+        let mut st = app.state.lock().unwrap();
+        st.config["devices"] = Value::Array(devs.clone());
+        st.last_values = json!({}); st.device_log.clear();
+        st.poll_pending = None; st.poll_cursor = None;
+    }
+    app.save_config();
+    let mut topics = Vec::new();
+    for dev in &devs { topics.extend(app.publish_discovery(dev)); }
+    resp(json!({"ok": true, "device_count": devs.len(), "devices": devs, "discovery_topics": topics}))
 }
 
 async fn api_device_discover(AxState(app): AxState<AppState>, AxPath(id): AxPath<String>) -> Response {
@@ -1065,6 +1162,20 @@ async fn api_frame_record(AxState(app): AxState<AppState>, Json(body): Json<Valu
     { let mut st = app.state.lock().unwrap(); st.config["settings"] = s.clone(); }
     app.save_config();
     resp(json!({"ok": true, "frame_record_enabled": s.get("frame_record_enabled").cloned().unwrap_or(json!(true)), "frame_record_exclude_slaves": s.get("frame_record_exclude_slaves").cloned().unwrap_or(json!([]))}))
+}
+
+async fn api_poll_settings(AxState(app): AxState<AppState>, Json(body): Json<Value>) -> Response {
+    let mut s = app.settings();
+    if let Some(v) = body.get("enabled") { s["poll_enabled"] = json!(parse_bool_body(v)); }
+    if let Some(v) = body.get("timeout") {
+        match jf(Some(v)) {
+            Some(t) if t.is_finite() && (0.1..=3600.0).contains(&t) => { s["poll_timeout"] = json!(t); }
+            _ => return err_resp(StatusCode::BAD_REQUEST, "超時秒數必須是 0.1~3600 的數字"),
+        }
+    }
+    { let mut st = app.state.lock().unwrap(); st.config["settings"] = s.clone(); st.poll_pending = None; st.poll_cursor = None; }
+    app.save_config();
+    resp(json!({"ok": true, "poll_enabled": s.get("poll_enabled").cloned().unwrap_or(json!(true)), "poll_timeout": s.get("poll_timeout").cloned().unwrap_or(json!(3))}))
 }
 
 async fn api_settings(AxState(app): AxState<AppState>, Json(body): Json<Value>) -> Response {
@@ -1212,6 +1323,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/api/et2200/upgrade", post(api_et2200_upgrade))
         .route("/api/et2200/cmd", post(api_et2200_cmd))
         .route("/api/config/export", get(api_config_export))
+        .route("/api/devices/import", post(api_devices_import))
         .route("/api/devices/{device_id}", put(api_device_update).delete(api_device_delete))
         .route("/api/devices/{device_id}/discover", post(api_device_discover))
         .route("/api/ingest", post(api_ingest))
@@ -1219,6 +1331,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/api/frame-record", post(api_frame_record))
         .route("/api/logs", get(api_logs))
         .route("/api/logs/clear", post(api_logs_clear))
+        .route("/api/poll-settings", post(api_poll_settings))
         .route("/api/debug/modbus", post(api_debug_modbus))
         .route("/api/clear", post(api_clear))
         .route("/api/refresh", post(api_refresh))
