@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.4.0";
+const VERSION: &str = "2.5.0";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -175,7 +175,8 @@ fn default_settings() -> Value {
         "udp_listen_enabled": true, "udp_listen_port": 19001,
         "frame_record_enabled": true, "frame_record_exclude_slaves": [],
         "frame_log_limit": 120, "frame_record_only_unparsed": false,
-        "poll_enabled": true, "poll_timeout": 3, "poll_interval": 10
+        "poll_enabled": true, "poll_timeout": 3, "poll_interval": 10,
+        "et_reconnect_interval": 30
     })
 }
 
@@ -859,7 +860,15 @@ impl App {
             tokio::time::sleep(Duration::from_millis(100)).await;
             app.apply_services().await;
             let app2 = app.clone();
-            tokio::spawn(async move { loop { app2.refresh_et2200().await; tokio::time::sleep(Duration::from_secs(30)).await; } });
+            tokio::spawn(async move {
+                loop {
+                    app2.refresh_et2200().await;
+                    let ok = app2.state.lock().unwrap().et_last_ok == Some(true);
+                    let reconnect = app2.settings().get("et_reconnect_interval").and_then(|v| jf(Some(v))).unwrap_or(30.0).clamp(0.1, 3600.0);
+                    let wait = if ok { 30.0 } else { reconnect };
+                    tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+                }
+            });
             let app3 = app.clone();
             tokio::spawn(async move { loop { app3.poll_tick(); tokio::time::sleep(Duration::from_millis(200)).await; } });
             let app4 = app.clone();
@@ -1220,6 +1229,9 @@ async fn api_settings(AxState(app): AxState<AppState>, Json(body): Json<Value>) 
     if let Some(v) = bm.get("mqtt_client_port") {
         let p = if v.is_null() { Some(1883) } else { jint(Some(v)) };
         match p { Some(p) if (1..=65535).contains(&p) => { s["mqtt_client_port"] = json!(p); }, _ => return err_resp(StatusCode::BAD_REQUEST, "mqtt_client_port 必須是數字 / 需在 1~65535") }
+    }
+    if let Some(v) = bm.get("et_reconnect_interval") {
+        match jf(Some(v)) { Some(t) if t.is_finite() && (0.1..=3600.0).contains(&t) => { s["et_reconnect_interval"] = json!(t); }, _ => return err_resp(StatusCode::BAD_REQUEST, "et_reconnect_interval 必須是 0.1~3600 的秒數") }
     }
     for key in ["tcp_listen_enabled", "udp_listen_enabled"] { if let Some(v) = bm.get(key) { s[key] = json!(parse_bool_body(v)); } }
     for key in ["tcp_listen_port", "udp_listen_port"] {

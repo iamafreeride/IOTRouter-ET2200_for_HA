@@ -1,5 +1,10 @@
 ﻿# Changelog
 
+## 2.5.0 — 2027-01-01
+- Device manual ordering now requires pressing "Edit arrangement" first, like the overview: cards/handles are not draggable in normal mode, editing is only enabled in manual sort mode, and "Done arranging" ends edit mode. Manual order still persists.
+- Settings: added "ET2200 auto-reconnect interval while disconnected" (seconds, decimal allowed; default 30 s). The ET2200 refresh loop now retries at this interval after a failed/disconnected check, while a healthy connection keeps the normal 30 s refresh. The setting is validated and saved via Settings.
+- English language: expanded UI translations to cover page headings, help text, table headers, status labels and dynamic counts across all tabs; fixed translated text-node caching when dynamic text changes; dynamic log/status lines and mixed text translations added. Top navigation remains fully translated.
+
 ## 2.4.0 — 2027-01-01
 - RS485 simple view is now a square-card grid with a selectable 2/3/4 cards per row (persisted); cards show only image, device name, and enabled entity values.
 - Manual device sorting is drag-and-drop (same interaction model as the overview), including in the simple grid; arrow buttons removed, previous manual order still remembered.
