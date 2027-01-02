@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.6.7";
+const VERSION: &str = "2.7.0";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -173,7 +173,7 @@ fn build_discovery(device: &Value, reg: &Value, settings: &Value) -> (String, Va
     let did = jstr(device.get("id"));
     let key = jstr(reg.get("key"));
     let uid = format!("{}_{}_{}", node, did, key);
-    let state_topic = format!("{}/{}/state", node, did);
+    let state_topic = format!("{}/{}", node, did);
     let avail = format!("{}/status", node);
     let mut config = Map::new();
     let name = { let s = jstr(reg.get("name")); if s.is_empty() { key.clone() } else { s } };
@@ -250,7 +250,7 @@ fn parse_bool_body(v: &Value) -> bool {
 
 fn default_settings() -> Value {
     json!({
-        "discovery_prefix": "homeassistant", "node_prefix": "et2200_for_ha",
+        "discovery_prefix": "homeassistant", "node_prefix": "ET2200",
         "mqtt_mode": "auto", "mqtt_client_host": "", "mqtt_client_port": 1883,
         "mqtt_client_username": "", "mqtt_client_password": "", "mqtt_client_client_id": "",
         "mqtt_topics": "ET2200/+/+/pub/#, ET2200/+/+/pub/+",
@@ -295,6 +295,24 @@ struct State {
 #[derive(Clone, serde::Serialize)]
 struct Stats { frames_total: u64, frames_decoded: u64, frames_invalid: u64, states_published: u64, discovery_published: u64 }
 impl Default for Stats { fn default() -> Self { Self { frames_total: 0, frames_decoded: 0, frames_invalid: 0, states_published: 0, discovery_published: 0 } } }
+
+fn addon_state_values(stats: &Stats, s: &Value, info: &Value, mh: &str, mp: u16) -> Value {
+    let host = if mh.is_empty() { jstr(s.get("mqtt_client_host")) } else { mh.to_string() };
+    let port = if mp == 0 { jint(s.get("mqtt_client_port")).unwrap_or(1883) as u16 } else { mp };
+    json!({
+        "rtu_frames_total": stats.frames_total,
+        "decoded_frames": stats.frames_decoded,
+        "mqtt_client_host": host,
+        "mqtt_client_port": port,
+        "mqtt_client_client_id": jstr(info.get("client_id")),
+        "mqtt_server_port": jint(s.get("mqtt_server_port")).unwrap_or(18889),
+        "tcp_server_port": jint(s.get("tcp_listen_port")).unwrap_or(19000),
+        "udp_server_port": jint(s.get("udp_listen_port")).unwrap_or(19001),
+        "tcp_enabled": jbool(s.get("tcp_listen_enabled"), false),
+        "udp_enabled": jbool(s.get("udp_listen_enabled"), true),
+        "mqtt_server_enabled": jbool(s.get("mqtt_server_enabled"), false)
+    })
+}
 
 #[derive(Clone)]
 struct RecvInfo { enabled: bool, port: u16, running: bool, connections: u64, active: u64, frames: u64, last_error: Option<String> }
@@ -428,6 +446,7 @@ struct App {
     state: Mutex<State>,
     mqtt: Mutex<Option<MqttHandle>>,
     mqtt_info: Mutex<Value>,
+    addon_last_state: Mutex<String>,
     discovery_debug: Mutex<Value>,
     receivers: Mutex<Receivers>,
     local_mqtt: Mutex<LocalMqttState>,
@@ -459,6 +478,10 @@ impl App {
                 if !s.as_object().unwrap().contains_key(k) { s[k] = v.clone(); }
             }
             if !matches!(s.get("mqtt_mode").and_then(|v| v.as_str()), Some("auto") | Some("manual")) { s["mqtt_mode"] = json!("auto"); }
+            // v2.7.0: fixed identity / discovery prefix. The configurable
+            // Discovery settings UI is removed; every state topic is ET2200/...
+            s["discovery_prefix"] = json!("homeassistant");
+            s["node_prefix"] = json!("ET2200");
             // v2.6.5 moves the built-in MQTT server default to high port 18889.
             // Migrate the old defaults only; keep a user's custom port.
             if matches!(jint(s.get("mqtt_server_port")), Some(1884) | Some(11884)) { s["mqtt_server_port"] = json!(18889); }
@@ -493,6 +516,7 @@ impl App {
                 poll_cursor: None, poll_pending: None, poll_next_round: 0.0,
             }),
             mqtt: Mutex::new(None), mqtt_info: Mutex::new(json!({"host": "", "port": 1883, "username": "", "topics": [], "last_error": null})),
+            addon_last_state: Mutex::new(String::new()),
             discovery_debug: Mutex::new(json!({})), receivers: Mutex::new(Receivers::default()), local_mqtt: Mutex::new(LocalMqttState::default()),
         });
         app.add_log("system", "info", &format!("add-on 已啟動（v{}）", VERSION));
@@ -595,7 +619,7 @@ impl App {
     }
 
     fn publish_state_node(&self, node: &str, dev_id: &str, values: &Value) {
-        self.mqtt_publish_json(&format!("{}/{}/state", node, dev_id), values, false);
+        self.mqtt_publish_json(&format!("{}/{}", node, dev_id), values, true);
     }
 
     fn publish_discovery(&self, dev: &Value) -> Vec<String> {
@@ -620,6 +644,129 @@ impl App {
         if let Some(lv) = lv { if let Some(vals) = lv.get("values") { self.publish_state_node(&node_prefix, &did, vals); } }
         topics
     }
+    fn publish_addon_state(&self) -> bool {
+        let info = self.mqtt_info.lock().unwrap().clone();
+        let (stats, s) = { let st = self.state.lock().unwrap(); (st.stats.clone(), st.config.get("settings").cloned().unwrap_or_else(|| json!({}))) };
+        let mh = info.get("host").and_then(|v| v.as_str()).unwrap_or("");
+        let mp = jint(info.get("port")).unwrap_or(0) as u16;
+        let vals = addon_state_values(&stats, &s, &info, mh, mp);
+        let payload = serde_json::to_string(&vals).unwrap_or_default();
+        if self.addon_last_state.lock().unwrap().as_str() == payload { return false; }
+        let ok = self.mqtt_publish_bytes("ET2200/addon/state", payload.clone().into_bytes(), true);
+        if ok { *self.addon_last_state.lock().unwrap() = payload; }
+        ok
+    }
+
+    fn publish_addon_discovery(&self) {
+        let dev = json!({
+            "identifiers": ["et2200_addon"], "name": "ET2200 Add-on",
+            "manufacturer": "iamafreeride", "model": "ET2200 Add-on", "sw_version": VERSION
+        });
+        let avail = json!([{"topic": "ET2200/status", "payload_available": "online", "payload_not_available": "offline"}]);
+        let mut configs: Vec<(String, Value)> = Vec::new();
+        let sensor_defs: [(&str, &str, &str, bool); 8] = [
+            ("rtu_frames_total", "已接收 RTU 幀", "{{ value_json.rtu_frames_total }}", true),
+            ("decoded_frames", "成功解碼次數", "{{ value_json.decoded_frames }}", true),
+            ("mqtt_client_host", "MQTT 客戶端 主機", "{{ value_json.mqtt_client_host }}", false),
+            ("mqtt_client_port", "MQTT 客戶端 端口", "{{ value_json.mqtt_client_port }}", false),
+            ("mqtt_client_client_id", "MQTT 客戶端 Client ID", "{{ value_json.mqtt_client_client_id }}", false),
+            ("mqtt_server_port", "MQTT 伺服器 端口", "{{ value_json.mqtt_server_port }}", false),
+            ("tcp_server_port", "TCP 伺服器 端口", "{{ value_json.tcp_server_port }}", false),
+            ("udp_server_port", "UDP 伺服器 端口", "{{ value_json.udp_server_port }}", false),
+        ];
+        for (key, name, tpl, counter) in sensor_defs {
+            let mut m = Map::new();
+            m.insert("name".into(), json!(name));
+            m.insert("unique_id".into(), json!(format!("et2200_addon_{}", key)));
+            m.insert("state_topic".into(), json!("ET2200/addon/state"));
+            m.insert("value_template".into(), json!(tpl));
+            if counter { m.insert("state_class".into(), json!("total_increasing")); }
+            m.insert("availability".into(), avail.clone());
+            m.insert("device".into(), dev.clone());
+            configs.push((format!("homeassistant/sensor/et2200_addon/{}/config", key), Value::Object(m)));
+        }
+        // The status sensor itself must remain readable (online/offline), so it
+        // intentionally has no availability gate on the same topic.
+        {
+            let mut m = Map::new();
+            m.insert("name".into(), json!("ET2200 狀態"));
+            m.insert("unique_id".into(), json!("et2200_addon_et2200_status"));
+            m.insert("state_topic".into(), json!("ET2200/status"));
+            m.insert("icon".into(), json!("mdi:lan-connect"));
+            m.insert("device".into(), dev.clone());
+            configs.push(("homeassistant/sensor/et2200_addon/status/config".into(), Value::Object(m)));
+        }
+        for (key, name, command, field, icon) in [
+            ("tcp_server_enabled", "TCP 伺服器 啟用狀態", "ET2200/addon/tcp_enabled/set", "tcp_enabled", "mdi:lan"),
+            ("udp_server_enabled", "UDP 伺服器 啟用狀態", "ET2200/addon/udp_enabled/set", "udp_enabled", "mdi:lan-connect"),
+        ] {
+            let mut m = Map::new();
+            m.insert("name".into(), json!(name));
+            m.insert("unique_id".into(), json!(format!("et2200_addon_{}", key)));
+            m.insert("state_topic".into(), json!("ET2200/addon/state"));
+            m.insert("value_template".into(), json!(format!("{{{{ 'ON' if value_json.{} else 'OFF' }}}}", field)));
+            m.insert("command_topic".into(), json!(command));
+            m.insert("payload_on".into(), json!("ON"));
+            m.insert("payload_off".into(), json!("OFF"));
+            m.insert("state_on".into(), json!("ON"));
+            m.insert("state_off".into(), json!("OFF"));
+            m.insert("optimistic".into(), json!(false));
+            m.insert("icon".into(), json!(icon));
+            m.insert("availability".into(), avail.clone());
+            m.insert("device".into(), dev.clone());
+            configs.push((format!("homeassistant/switch/et2200_addon/{}/config", key), Value::Object(m)));
+        }
+        {
+            let mut m = Map::new();
+            m.insert("name".into(), json!("MQTT 伺服器 啟用狀態"));
+            m.insert("unique_id".into(), json!("et2200_addon_mqtt_server_mode"));
+            m.insert("state_topic".into(), json!("ET2200/addon/state"));
+            m.insert("value_template".into(), json!("{{ '自動' if value_json.mqtt_server_enabled else '手動' }}"));
+            m.insert("command_topic".into(), json!("ET2200/addon/mqtt_server_mode/set"));
+            m.insert("options".into(), json!(["手動", "自動"]));
+            m.insert("optimistic".into(), json!(false));
+            m.insert("availability".into(), avail.clone());
+            m.insert("device".into(), dev.clone());
+            configs.push(("homeassistant/select/et2200_addon/mqtt_server_mode/config".into(), Value::Object(m)));
+        }
+        for (topic, cfg) in configs { self.mqtt_publish_json(&topic, &cfg, true); }
+    }
+
+    async fn handle_addon_command(self: &Arc<Self>, topic: &str, payload: &[u8]) {
+        let val = String::from_utf8_lossy(payload).trim().to_string();
+        let key = match topic {
+            "ET2200/addon/tcp_enabled/set" => "tcp_listen_enabled",
+            "ET2200/addon/udp_enabled/set" => "udp_listen_enabled",
+            "ET2200/addon/mqtt_server_mode/set" => "mqtt_server_enabled",
+            _ => return,
+        };
+        let enabled = if key == "mqtt_server_enabled" {
+            match val.as_str() {
+                "自動" | "auto" | "AUTO" | "ON" | "on" | "true" | "1" | "啟用" => true,
+                "手動" | "manual" | "MANUAL" | "OFF" | "off" | "false" | "0" | "停用" => false,
+                _ => return,
+            }
+        } else {
+            match val.to_ascii_uppercase().as_str() {
+                "ON" | "TRUE" | "1" => true,
+                "OFF" | "FALSE" | "0" => false,
+                _ => return,
+            }
+        };
+        {
+            let s = self.settings();
+            if jbool(s.get(key), false) == enabled { self.publish_addon_state(); return; }
+        }
+        let mut s = self.settings();
+        s[key] = json!(enabled);
+        { let mut st = self.state.lock().unwrap(); st.config["settings"] = s.clone(); }
+        self.save_config();
+        self.add_log("addon", "info", &format!("MQTT 控制：{} → {}", key, enabled));
+        self.apply_services().await;
+        self.publish_addon_state();
+        self.publish_addon_discovery();
+    }
+
     fn publish_all_discovery(&self) {
         let devs: Vec<Value> = { self.state.lock().unwrap().config.get("devices").and_then(|v| v.as_array()).cloned().unwrap_or_default() };
         for dev in devs { if jbool(dev.get("enabled"), true) { self.publish_discovery(&dev); } }
@@ -629,7 +776,9 @@ impl App {
         for t in &old { self.mqtt_publish_bytes(t, vec![], true); }
         { let mut st = self.state.lock().unwrap(); if let Some(m) = st.published.as_object_mut() { m.remove(device_id); } }
         self.save_published();
-        let node = { let s = self.setting_str("node_prefix"); if s.is_empty() { "et2200_for_ha".into() } else { s } };
+        let node = { let s = self.setting_str("node_prefix"); if s.is_empty() { "ET2200".into() } else { s } };
+        self.mqtt_publish_bytes(&format!("{}/{}", node, device_id), vec![], true);
+        // clear the pre-v2.7.0 /state suffix as well
         self.mqtt_publish_bytes(&format!("{}/{}/state", node, device_id), vec![], true);
     }
     fn clear_legacy_availability(&self) {
@@ -958,7 +1107,10 @@ impl App {
     }
 
     fn start_mqtt(self: &Arc<Self>, host: String, port: u16, username: String, password: String, topics: Vec<String>, availability: String) {
-        let mut opts = MqttOptions::new(format!("et2200_for_ha_{}", SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)), host.clone(), port);
+        let configured_cid = self.setting_str("mqtt_client_client_id").trim().to_string();
+        let client_id = if configured_cid.is_empty() { format!("et2200_for_ha_{}", SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)) } else { configured_cid };
+        { let mut mi = self.mqtt_info.lock().unwrap(); if let Some(m) = mi.as_object_mut() { m.insert("client_id".into(), json!(client_id)); } }
+        let mut opts = MqttOptions::new(client_id, host.clone(), port);
         opts.set_keep_alive(Duration::from_secs(60));
         if !username.is_empty() { opts.set_credentials(username.clone(), password.clone()); }
         opts.set_last_will(LastWill::new(availability.clone(), "offline", QoS::AtMostOnce, true));
@@ -982,12 +1134,26 @@ impl App {
                         conn2.store(true, Ordering::Relaxed);
                         *err2.lock().unwrap() = None;
                         for t in &topic_list { let _ = client_for_task.subscribe(t.clone(), QoS::AtMostOnce).await; }
+                        for t in ["ET2200/addon/tcp_enabled/set", "ET2200/addon/udp_enabled/set", "ET2200/addon/mqtt_server_mode/set"] {
+                            let _ = client_for_task.subscribe(t.to_string(), QoS::AtMostOnce).await;
+                        }
                         let _ = client_for_task.publish(avail2.clone(), QoS::AtMostOnce, true, b"online".to_vec()).await;
                         app.publish_all_discovery();
+                        app.publish_addon_discovery();
+                        *app.addon_last_state.lock().unwrap() = String::new();
+                        app.publish_addon_state();
                         app.clear_legacy_availability();
                     }
                     Ok(Event::Incoming(Packet::Publish(p))) => {
                         let t = p.topic.clone();
+                        if t.starts_with("ET2200/addon/") {
+                            if t.ends_with("/set") {
+                                let appc = app.clone(); let tt = t.clone(); let pp = p.payload.clone();
+                                tokio::spawn(async move { appc.handle_addon_command(&tt, &pp).await; });
+                            }
+                            continue;
+                        }
+                        if t == "ET2200/status" { continue; }
                         if t.contains("/sub/") || t.ends_with("/sub") { continue; }
                         app.ingest_payload(&p.payload, "mqtt", &t);
                     }
@@ -1154,6 +1320,8 @@ impl App {
             // the device's short-lived Web session; no automatic requests here.
             let app3 = app.clone();
             tokio::spawn(async move { loop { app3.poll_tick(); tokio::time::sleep(Duration::from_millis(200)).await; } });
+            let app5 = app.clone();
+            tokio::spawn(async move { loop { tokio::time::sleep(Duration::from_millis(1000)).await; app5.publish_addon_state(); } });
             let app4 = app.clone();
             tokio::spawn(async move {
                 loop {
@@ -1167,7 +1335,7 @@ impl App {
                 }
             });
             tokio::time::sleep(Duration::from_secs(1)).await;
-            if app.mqtt_connected() { app.publish_all_discovery(); }
+            if app.mqtt_connected() { app.publish_all_discovery(); app.publish_addon_discovery(); *app.addon_last_state.lock().unwrap() = String::new(); app.publish_addon_state(); }
         });
     }
 
@@ -1192,6 +1360,7 @@ impl App {
         let connected = h.as_ref().map(|x| x.connected.load(Ordering::Relaxed)).unwrap_or(false);
         let last_error = h.as_ref().and_then(|x| x.last_error.lock().unwrap().clone()).or_else(|| info.get("last_error").and_then(|v| v.as_str()).map(|s| s.to_string()));
         let mode = if jstr(s.get("mqtt_mode")) == "manual" { "manual" } else { "auto" };
+        let addon_vals = addon_state_values(&st.stats, &s, &info, &mh, mp);
         let enabled_devs: Vec<&Value> = devices.iter().filter(|d| jbool(d.get("enabled"), true) && d.get("local_poll").and_then(|x| x.as_bool()) != Some(false)).collect();
         let global_poll_enabled = jbool(s.get("poll_enabled"), true);
         let poll_timeout = jf(s.get("poll_timeout")).unwrap_or(3.0);
@@ -1206,7 +1375,7 @@ impl App {
         let mut udpj = tojson(&rec.udp); if let Some(m) = udpj.as_object_mut() { m.remove("connections"); m.remove("active"); }
         json!({
             "version": VERSION, "uptime": (now_ts() - self.started) as i64,
-            "mqtt": {"connected": connected, "mode": mode, "host": mh, "port": mp, "username": mu, "topics": topics, "last_error": last_error},
+            "mqtt": {"connected": connected, "mode": mode, "host": mh, "port": mp, "username": mu, "client_id": info.get("client_id").cloned().unwrap_or(json!("")), "topics": topics, "last_error": last_error},
             "mqtt_discovery": self.discovery_debug.lock().unwrap().clone(),
             "local_poll": {"enabled": global_poll_enabled && !enabled_devs.is_empty(), "global_enabled": global_poll_enabled, "timeout": poll_timeout, "interval": poll_interval, "count": enabled_devs.len(), "devices": poll_devs, "topics": self.combined_poll_topics(&st), "stats": st.poll_stats},
             "receivers": {"tcp": tojson(&rec.tcp), "udp": udpj, "mqtt": tojson(&rec.mqtt)},
@@ -1215,6 +1384,7 @@ impl App {
             "start_map": st.start_map, "heartbeat": st.heartbeat, "last_values": st.last_values,
             "device_log": dl, "frames": st.frames_log.iter().cloned().collect::<Vec<_>>(),
             "frame_slaves": frame_slaves,
+            "addon_values": addon_vals,
             "settings": s
         })
     }

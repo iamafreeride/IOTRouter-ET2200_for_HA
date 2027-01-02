@@ -1,5 +1,14 @@
 ﻿# Changelog
 
+## 2.7.0 — 2027-01-03
+- Removed the configurable Discovery settings UI and the Settings page. Identity is fixed to discovery prefix `homeassistant` / node prefix `ET2200`; ET2200 Web device state topics are now exactly `ET2200/<device_id>` (retained, no `/state` suffix). Legacy `et2200_for_ha` availability is cleared; old `/state` topics are cleared on device removal.
+- Added a non-deletable built-in `ET2200 Add-on` device (shown read-only in RS485 devices, also created in HA via MQTT Discovery) with:
+  - sensors: ET2200 狀態, 已接收 RTU 幀, 成功解碼次數, MQTT 客戶端 主機, MQTT 客戶端 端口, MQTT 客戶端 Client ID, MQTT 伺服器 端口, TCP 伺服器 端口, UDP 伺服器 端口;
+  - controls: TCP/UDP伺服器啟用狀態 switches (ON/OFF) and MQTT伺服器啟用狀態 select (手動=off / 自動=on).
+  State is published as retained JSON on `ET2200/addon/state`; commands go to `ET2200/addon/tcp_enabled/set`, `ET2200/addon/udp_enabled/set`, `ET2200/addon/mqtt_server_mode/set`. MQTT client Client ID configuration is now actually honored by the client and reported to the sensor.
+- Overview: ET2200 資料出口（Socket） shows 尚未連線 whenever ET2200 Web/cache is offline.
+- Commissioning page: removed ET2200 串口參數 editor (the native UART page remains the only place to change serial settings).
+
 ## 2.6.7 — 2027-01-02
 - Polling and commissioning requests now go only to the built-in MQTT server client that matched. They are no longer mirrored to the HA MQTT broker when an ET2200 is connected locally; this removes the 8-byte binary Modbus requests that MQTT Explorer showed as garbled messages on ET2200/.../sub/0. Broker publishing remains only as a fallback when no local MQTT-server client is subscribed.
 - Built-in MQTT server default/host/container port changed to 18889 (old defaults 1884/11884 migrate automatically). Web UI direct host port remains 18099.
