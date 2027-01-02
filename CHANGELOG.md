@@ -1,6 +1,6 @@
 ﻿# Changelog
 
-## 2.6.0 — 2027-01-02
+## 2.6.1 — 2027-01-02
 - ET2200 Web is now manually connected from the add-on Web UI (top navigation "Connect ET2200"); all background HTTP login/refresh/retry loops were removed. The old auto-reconnect interval setting was retired to stop disturbing ET2200's short-lived Web session. Configuration tabs show a manual-connect placeholder until connected.
 - Renamed the MQTT page to MQTT/TCP and added two independent built-in listeners:
   - MQTT server (MQTT 3.1.1; default port 1884, optional username/password, client subscriptions kept in memory). ET2200 can publish raw Modbus RTU bytes directly; add-on decodes them and forwards HA Discovery/state using the existing MQTT client.
@@ -8,6 +8,7 @@
   - Add-on config maps host 1884→container 1884 and host 19000→container 19000.
 - Local polling/debug commands now also route to ET2200 clients subscribed on the built-in MQTT server (in addition to the existing broker path). TCP server accepts raw RTU frames; built-in UDP receiver remains under Settings.
 - English translations cover the new MQTT/TCP UI, server status and server log messages.
+- Polling with a local MQTT-server client chooses one poll subscription per ET2200 (prefer /sub/0), preventing duplicate requests from both sub0/sub1 subscriptions.
 
 ## 2.5.0 — 2027-01-01
 - Device manual ordering now requires pressing "Edit arrangement" first, like the overview: cards/handles are not draggable in normal mode, editing is only enabled in manual sort mode, and "Done arranging" ends edit mode. Manual order still persists.

@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.6.0";
+const VERSION: &str = "2.6.1";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -538,7 +538,11 @@ impl App {
     fn local_mqtt_topics(&self) -> Vec<String> {
         let g = self.local_mqtt.lock().unwrap();
         let mut out = Vec::new();
-        for c in g.clients.values() { for s in &c.subscriptions { if !s.is_empty() && !s.contains('+') && !s.contains('#') && !out.contains(s) { out.push(s.clone()); } } }
+        for c in g.clients.values() {
+            let specific: Vec<&String> = c.subscriptions.iter().filter(|s| !s.is_empty() && !s.contains('+') && !s.contains('#')).collect();
+            let pick = specific.iter().find(|s| s.contains("/sub/0")).or_else(|| specific.first());
+            if let Some(s) = pick { if !out.contains(*s) { out.push((*s).clone()); } }
+        }
         out
     }
     fn local_mqtt_publish(&self, topic: &str, payload: &[u8]) -> bool {
