@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "et2200-for-ha"
-version = "2.6.6"
+version = "2.6.7"
 dependencies = [
  "axum",
  "regex",

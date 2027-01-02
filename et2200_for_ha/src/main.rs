@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.6.6";
+const VERSION: &str = "2.6.7";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -577,7 +577,8 @@ impl App {
         // A local client may be connected and about to send SUBSCRIBE (e.g.
         // right after an add-on restart). While it is present, never mirror a
         // raw Modbus request to the HA broker; wait for its subscription.
-        if has_local_clients { return false; }
+        let server_enabled = jbool(self.settings().get("mqtt_server_enabled"), false);
+        if has_local_clients || server_enabled { return false; }
         self.mqtt_publish_bytes(topic, payload, false)
     }
     fn ingest_payload(&self, payload: &[u8], via: &str, topic: &str) {

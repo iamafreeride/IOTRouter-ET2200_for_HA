@@ -1,11 +1,12 @@
 ﻿# Changelog
 
-## 2.6.6 — 2027-01-02
+## 2.6.7 — 2027-01-02
 - Polling and commissioning requests now go only to the built-in MQTT server client that matched. They are no longer mirrored to the HA MQTT broker when an ET2200 is connected locally; this removes the 8-byte binary Modbus requests that MQTT Explorer showed as garbled messages on ET2200/.../sub/0. Broker publishing remains only as a fallback when no local MQTT-server client is subscribed.
 - Built-in MQTT server default/host/container port changed to 18889 (old defaults 1884/11884 migrate automatically). Web UI direct host port remains 18099.
 - Add-on config now publishes ports in the order Web UI (8099→18099) → TCP (19000) → UDP (19001/udp) → MQTT (18889), with matching descriptions and internal defaults. UDP was added to the add-on network port mapping.
 - Verified Discovery settings are effective (node_prefix=ET2200 produces ET2200/.../state topics and matching Discovery configs under homeassistant), so the Settings page is kept.
 - While any client is connected to the built-in MQTT server, polling never falls back to the HA broker even before that client has sent SUBSCRIBE; this closes the short reconnect window where raw requests could leak to MQTT Explorer.
+- When the built-in MQTT server is enabled (`mqtt_server_enabled`), raw poll/commission requests are never published to the HA broker at all, including temporary zero-client windows during receiver restarts.
 
 ## 2.6.4 — 2027-01-02
 - Action buttons "Connect ET2200", "Refresh" and "Clear" moved to a toolbar directly below the navigation row. The ET2200 button is now state-aware: it shows "ET2200連線" when disconnected and "ET2200斷開連線" when connected; clicking while connected manually disconnects the ET2200 Web session (clears the token and cached snapshot, logs it).
