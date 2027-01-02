@@ -1,0 +1,224 @@
+{
+  "title": "ET2200 Add-on Web UI 文字說明",
+  "version": "2.7.1",
+  "language": "zh-TW",
+  "generated_at": "2027-01-02T17:39:57.816Z",
+  "pages": [
+    {
+      "id": "dash",
+      "name": "總覽",
+      "blocks": [
+        {
+          "heading": "總覽排列工具列",
+          "descriptions": [
+            "可拖曳區塊，或用箭頭調整總覽區塊的順序；排列會自動記住。"
+          ]
+        },
+        {
+          "heading": "IOTRouter ET2200 閘道",
+          "descriptions": []
+        },
+        {
+          "heading": "MQTT / Home Assistant Discovery",
+          "descriptions": [
+            "RS485 裝置的寄存器與 ET2200 Add-on 都會透過 MQTT Discovery 發佈；每條啟用的寄存器建立一個感測器實體。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "devices",
+      "name": "RS485 裝置",
+      "blocks": [
+        {
+          "heading": "RS485 裝置",
+          "descriptions": [
+            "在 ET2200 後面可擴充多台 RS485 裝置。每台裝置用「從站位址」識別，寄存器表可自訂位址 / 功能碼 / 資料型別 / 縮放 / 單位 / device_class，儲存後即自動產生 HA 實體。輪詢會依站號順序由上而下逐台送出，收到回覆或超過逾時秒數後才輪詢下一台。上方滑動開關可啟用／停用全域輪詢；各裝置卡片上的滑動開關可單獨啟用或停用該裝置的輪詢。"
+          ]
+        },
+        {
+          "heading": "ET2200 Add-on（內建裝置・無法刪除）",
+          "descriptions": [
+            "由 add-on 自動發佈 MQTT 狀態與 HA 實體（唯讀）。",
+            "點「修改名稱」可自訂裝置名稱；此裝置為內建，無法刪除。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "etnet",
+      "name": "網路介面",
+      "blocks": [
+        {
+          "heading": "網路介面（ET2200 原始設定）",
+          "descriptions": [
+            "DNS 為 IPv4；主 DNS 必填、備 DNS 可留空（主 DNS 失效時自動切換）。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "etuart",
+      "name": "串口",
+      "blocks": [
+        {
+          "heading": "串口設定（ET2200 原始設定）",
+          "descriptions": []
+        }
+      ]
+    },
+    {
+      "id": "etio",
+      "name": "IO",
+      "blocks": [
+        {
+          "heading": "IO 設定（ET2200 原始設定）",
+          "descriptions": [
+            "ET2200 回報此類 IO 的通道數為 0（本機未接 ET1010 / ET1020 等擴充模組，或此機型沒有此通道）。接上擴充模組後按「重新讀取」即會出現可編輯的通道。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "etsock",
+      "name": "網路連線",
+      "blocks": [
+        {
+          "heading": "網路連線 / Socket 出口（ET2200 原始設定）",
+          "descriptions": [
+            "儲存後 ET2200 會套用設定並重新連線。 密碼欄位已隱藏：保持原有圓點（********）不變＝不修改密碼；直接輸入新值＝變更密碼。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "etlogic",
+      "name": "IO 邏輯",
+      "blocks": [
+        {
+          "heading": "IO 邏輯（8 組）",
+          "descriptions": [
+            "8 組 IO 邏輯；遠端位址 00H 表示本地跟隨，01H–FEH 表示跟隨遠端裝置；輸入寄存器 / 輸出寄存器 0–7；比較閾值與預設輸出 0–25000。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "etsys",
+      "name": "系統",
+      "blocks": [
+        {
+          "heading": "系統資訊",
+          "descriptions": []
+        },
+        {
+          "heading": "固件更新",
+          "descriptions": [
+            "上傳 ET2200 官方韌體檔（只接受 .bin，最大 4 MB）。上傳成功後需重啟系統才會套用。"
+          ]
+        },
+        {
+          "heading": "設備密碼",
+          "descriptions": [
+            "修改 ET2200 Web 登入密碼（6~32 字元）。變更後請同步修改本 add-on 的「配置」選項 et2200_password，否則之後無法讀取閘道資訊。"
+          ]
+        },
+        {
+          "heading": "系統命令",
+          "descriptions": [
+            "恢復出廠會清除 ET2200 全部設定（含網路設定），請謹慎操作。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "etmqtt",
+      "name": "MQTT/TCP",
+      "blocks": [
+        {
+          "heading": "MQTT 客戶端",
+          "descriptions": [
+            "add-on 作為 MQTT 客戶端，連線到 HA MQTT Broker（或自行輸入的 Broker），用來發佈 Home Assistant Discovery 與解碼後的狀態值。 以「MQTT 連線方式」滑動開關選擇：關＝自動搜尋 Supervisor MQTT（向 Supervisor 取得 HA Mosquitto broker 的連線資料）；開＝手動設定（使用下方自行填寫的 Broker 主機／埠／帳密）。一次只會啟動一種連線方式。 若 ET2200 仍直接連到這個 Broker，也會訂閱其回報的原始幀；建議改用本頁下方的 MQTT／TCP／UDP 伺服器，由 add-on 接收、解碼後再轉發。"
+          ]
+        },
+        {
+          "heading": "MQTT 伺服器",
+          "descriptions": [
+            "讓 ET2200 以 MQTT 直接連線到本 add-on 的內建 MQTT 伺服器（add-on 主機：iamafreeride.duckdns.org）。add-on 接收原始資料後會解碼，並透過上方「MQTT 客戶端」發佈 Home Assistant 狀態。 ET2200 設定：網路連線 → Socket 類型選 MQTT，Server 位址填本 add-on 主機，端口填下方監聽端口（預設 18889）；使用者名稱／密碼留空＝不驗證，若下方有設定則 ET2200 需填相同帳密。",
+            "HA add-on 預設映射：主機 18889/tcp → 容器 18889/tcp。若修改監聽埠，請同時調整 add-on 網路設定中的埠映射。"
+          ]
+        },
+        {
+          "heading": "TCP 伺服器",
+          "descriptions": [
+            "讓 ET2200 以 TCP Socket 將 Modbus RTU 資料直接送到本 add-on。add-on 接收後會解碼，並透過「MQTT 客戶端」發佈 Home Assistant 狀態。 ET2200 設定：網路連線 → Socket 類型選 TCP，Server 位址填本 add-on 主機（iamafreeride.duckdns.org），端口填下方監聽端口（預設 19000）。",
+            "HA add-on 預設映射：主機 19000/tcp → 容器 19000/tcp。若修改監聽埠，請同時調整 add-on 網路設定中的埠映射。"
+          ]
+        },
+        {
+          "heading": "UDP 伺服器",
+          "descriptions": [
+            "讓 ET2200 以 UDP 將 Modbus RTU 資料直接送到本 add-on。add-on 接收後會解碼，並透過「MQTT 客戶端」發佈 Home Assistant 狀態；適合低延遲、不需 TCP 連線的應用。 ET2200 設定：網路連線 → Socket 類型選 UDP，Server 位址填本 add-on 主機（iamafreeride.duckdns.org），端口填下方監聽端口（預設 19001）。",
+            "HA add-on 預設映射：主機 19001/udp → 容器 19001/udp。若修改監聽埠，請同時調整 add-on 網路設定中的埠映射。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "debug",
+      "name": "調適",
+      "blocks": [
+        {
+          "heading": "RS485 裝置調適（Modbus RTU 指令）",
+          "descriptions": [
+            "選擇目標裝置後輸入 Modbus RTU 的 HEX 指令即可。送出時系統會檢查 HEX，必要時自動補上站號或 CRC。指令會經 add-on 的 MQTT 連線送至目標裝置；請確認 ET2200 已連上本 add-on 的 MQTT 伺服器（或所設定的 MQTT Broker）。"
+          ]
+        },
+        {
+          "heading": "本機裝置定義：修改站號",
+          "descriptions": [
+            "只更新本 add-on 中的裝置站號，不會寫入實體裝置；若已用 Modbus 指令變更感測器站號，請同步在此修改。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "test",
+      "name": "測試 / 即時資料",
+      "blocks": [
+        {
+          "heading": "RTU 幀測試（HTTP ingest）",
+          "descriptions": [
+            "輸入 Modbus RTU 回應幀的 HEX（含 CRC）。可用來驗證寄存器解碼，不需要實體裝置。"
+          ]
+        },
+        {
+          "heading": "最近幀記錄",
+          "descriptions": [
+            "關閉後只停止新增「最近幀記錄」，RS485 裝置的最新寄存器資料仍會持續更新。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "logs",
+      "name": "日誌",
+      "blocks": [
+        {
+          "heading": "系統日誌",
+          "descriptions": [
+            "紀錄系統事件（ET2200、MQTT、網路、Add-on 與控制命令）。可選擇紀錄等級，並依類別與層級篩選；最多保留最近 500 筆。"
+          ]
+        }
+      ]
+    }
+  ],
+  "description": "依頁面整理的繁體中文 Web UI 標題與說明文字（不含執行時狀態值、按鈕文字、欄位標籤與使用者自訂資料）。",
+  "notes": [
+    "Discovery prefix 固定為 homeassistant；Node prefix 固定為 ET2200。",
+    "ET2200 裝置狀態主題：ET2200/status 與 ET2200/<device_id>（目前裝置 id 為 01、04、sht30）。",
+    "ET2200 Add-on 狀態 JSON：ET2200/addon/state；控制命令主題：ET2200/addon/tcp_enabled/set、ET2200/addon/udp_enabled/set、ET2200/addon/mqtt_server_enabled/set、ET2200/addon/mqtt_client_mode/set。",
+    "MQTT 客戶端連線方式滑動開關：關＝自動搜尋 Supervisor MQTT；開＝手動設定。",
+    "add-on MQTT/TCP 內部預設端口：MQTT 18889、TCP 19000、UDP 19001；add-on 網路映射與 Web UI 預設值一致。"
+  ]
+}
