@@ -1,5 +1,13 @@
 ﻿# Changelog
 
+## 2.7.1 — 2027-01-03
+- Converted requested controls to sliding switches: device view mode (detailed/simple), global polling and per-device polling on each device card, MQTT client connection mode, MQTT server enable, TCP server enable, UDP server enable.
+- Add-on device: MQTT 伺服器 啟用狀態 is now a switch (was select); added MQTT 客戶端 select (手動/自動) controlling mqtt_mode. Manufacturer is sent as blank. Device name has a Rename button in the add-on card (persisted via addon_device_name and republished through MQTT Discovery).
+- Logs page: record level all/error/off, category + level filters and visible filtered count. add_log respects record level (warn/error for "error").
+- Removed overview blocks: ET2200 serial heartbeat, ET2200 sockets, recent raw frames. Overview Socket row still shows 尚未連線 while ET2200 Web is offline.
+- TCP and UDP cards now use consistent structure/instructions (enable slider, listening port, host, default mapping, reset); MQTT server/MQTT client/commissioning/device helper texts cleaned up. Stale settings-page wording removed.
+- Log control category added and MQTT control log messages recorded in English-friendly format.
+
 ## 2.7.0 — 2027-01-03
 - Removed the configurable Discovery settings UI and the Settings page. Identity is fixed to discovery prefix `homeassistant` / node prefix `ET2200`; ET2200 Web device state topics are now exactly `ET2200/<device_id>` (retained, no `/state` suffix). Legacy `et2200_for_ha` availability is cleared; old `/state` topics are cleared on device removal.
 - Added a non-deletable built-in `ET2200 Add-on` device (shown read-only in RS485 devices, also created in HA via MQTT Discovery) with:

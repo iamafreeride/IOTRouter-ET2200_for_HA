@@ -86,6 +86,17 @@ pre.out{background:#0f2233;color:#c6e5ff;border-radius:8px;padding:10px 12px;fon
 .top-tools select option{color:#111;background:#fff}
 .tool-btn{background:#2a567e;color:#fff;border:1px solid #5b7fa3;border-radius:6px;height:30px;padding:0 9px;cursor:pointer}
 html.dark{--bg:#111820;--card:#18232e;--line:#2c3d4e;--text:#e2ebf4;--muted:#9db0c3;--blue:#63b3ff;--blue-d:#3e91db;--green:#41c08a;--red:#ff7c6b;--amber:#e0aa46}
+.switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none;font-size:13px;color:var(--muted);vertical-align:middle}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.switch .slider{position:relative;display:inline-block;width:42px;height:24px;background:#cbd5e1;border-radius:999px;transition:background .2s;flex:none}
+.switch .slider:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.22)}
+.switch input:checked + .slider{background:#1b8ee0}
+.switch input:checked + .slider:before{transform:translateX(18px)}
+.switch input:focus-visible + .slider{outline:2px solid var(--blue);outline-offset:2px}
+.switch input:disabled + .slider{opacity:.45}
+.switch .switch-label{font-size:12px;color:var(--muted);white-space:nowrap}
+.switch-field{display:flex!important;align-items:center;justify-content:space-between;gap:10px}
+html.dark .switch .slider{background:#475569}
 html.dark nav,html.dark .nav-actions,html.dark .subnav button,html.dark button.ghost,html.dark .device,html.dark .editor .box{background:var(--card)}
 html.dark input,html.dark select,html.dark textarea{background:#1f2e3d;color:var(--text);border-color:#3a4d60}
 html.dark .pill{background:#263646;color:#c4d3e2}
@@ -222,22 +233,7 @@ html.dark .device-thumb,html.dark .simple-device-img,html.dark .ed-image-preview
       <div class="card dash-block dash-span-3" data-dash-id="stat-decoded"><div class="stat" id="s-decoded">-</div><div class="statlabel">成功解碼次數</div></div>
       <div class="card dash-block dash-span-6" data-dash-id="gateway"><h2>IOTRouter ET2200 閘道</h2><div id="gw-info" class="kv"><div>狀態</div><div>載入中…</div></div></div>
       <div class="card dash-block dash-span-6" data-dash-id="mqtt"><h2>MQTT / Home Assistant Discovery</h2><div id="mqtt-info" class="kv"></div>
-        <div class="help" style="margin-top:8px">實體透過 MQTT Discovery 發佈；每條啟用的寄存器產生一個感測器實體。</div></div>
-      <div class="card dash-block dash-span-12" data-dash-id="heartbeat">
-        <div class="row"><h2 style="margin:0">ET2200 串口心跳（RS485 採集指令）</h2><div class="spacer"></div>
-          <button class="ghost" data-collapse-toggle="heartbeat" onclick="toggleCollapsed('heartbeat')">收摺 ▴</button></div>
-        <div id="hb-box" class="small muted" data-collapse-content="heartbeat" style="margin-top:8px">載入中…</div>
-      </div>
-      <div class="card dash-block dash-span-12" data-dash-id="sockets">
-        <div class="row"><h2 style="margin:0">ET2200 網路連線（Socket 出口）</h2><div class="spacer"></div>
-          <button class="ghost" data-collapse-toggle="sockets" onclick="toggleCollapsed('sockets')">收摺 ▴</button></div>
-        <div id="sock-box" class="small muted" data-collapse-content="sockets" style="margin-top:8px">載入中…</div>
-      </div>
-      <div class="card dash-block dash-span-12" data-dash-id="raw-frames">
-        <div class="row"><h2 style="margin:0">最近收到的原始幀</h2><div class="spacer"></div>
-          <button class="ghost" id="frames-toggle" data-collapse-toggle="raw-frames" onclick="toggleCollapsed('raw-frames')">展開 ▾</button></div>
-        <div id="frames-box" class="small muted" data-collapse-content="raw-frames" style="display:none;margin-top:8px">尚無資料</div>
-      </div>
+        <div class="help" style="margin-top:8px">RS485 裝置的寄存器與 ET2200 Add-on 都會透過 MQTT Discovery 發佈；每條啟用的寄存器建立一個感測器實體。</div></div>
     </div>
   </section>
 
@@ -247,7 +243,7 @@ html.dark .device-thumb,html.dark .simple-device-img,html.dark .ed-image-preview
       <div class="row"><h2 style="margin:0">RS485 裝置</h2><div class="spacer"></div>
         <button class="primary" onclick="openEditor(null)">＋ 新增 RS485 裝置</button>
         <div class="poll-global-box" id="poll-global-box">
-          <label><input type="checkbox" id="poll-enabled" onchange="markPollDirty()"> 啟用輪詢</label>
+          <label class="switch" title="全域啟用或停用本機輪詢"><input type="checkbox" id="poll-enabled" onchange="markPollDirty()"><span class="slider"></span><span>啟用輪詢</span></label>
           <label>間隔 <input id="poll-interval" type="number" min="0.1" max="3600" step="0.1" oninput="markPollDirty()"> 秒</label>
           <label>超時 <input id="poll-timeout" type="number" min="0.1" max="3600" step="0.1" oninput="markPollDirty()"> 秒</label>
           <button class="ghost" onclick="savePollSettings()">套用</button>
@@ -257,12 +253,12 @@ html.dark .device-thumb,html.dark .simple-device-img,html.dark .ed-image-preview
           <button class="ghost" onclick="importRs485()">匯入</button>
         </div>
       </div>
-      <div class="help" style="margin-top:8px">在 ET2200 後面可擴充多台 RS485 裝置。每台裝置用「從站位址」識別，寄存器表可自訂位址 / 功能碼 / 資料型別 / 縮放 / 單位 / device_class，儲存後即自動產生 HA 實體。輪詢會依站號順序由上而下逐台送出，收到回覆或超過逾時秒數後才輪詢下一台。</div>
+      <div class="help" style="margin-top:8px">在 ET2200 後面可擴充多台 RS485 裝置。每台裝置用「從站位址」識別，寄存器表可自訂位址 / 功能碼 / 資料型別 / 縮放 / 單位 / device_class，儲存後即自動產生 HA 實體。輪詢會依站號順序由上而下逐台送出，收到回覆或超過逾時秒數後才輪詢下一台。上方滑動開關可啟用／停用全域輪詢；各裝置卡片上的滑動開關可單獨啟用或停用該裝置的輪詢。</div>
       <div class="row device-toolbar">
         <label class="small muted">排序 <select id="dev-sort-mode" onchange="onDevSortModeChange()"><option value="manual">手動</option><option value="slave_id">站號</option><option value="id">ID</option><option value="name">名稱</option><option value="manufacturer">製造商</option><option value="model">型號</option></select></label>
         <button class="ghost" id="dev-sort-dir" onclick="toggleDevSortDir()">↑ 升冪</button>
         <button class="ghost" id="device-edit-btn" onclick="toggleDeviceEdit()">編輯排列</button>
-        <label class="small muted">顯示方式 <select id="dev-view-mode" onchange="onDevViewModeChange()"><option value="detailed">詳細</option><option value="simple">簡易</option></select></label>
+        <label class="small muted">顯示方式 <span class="switch"><input type="checkbox" id="dev-view-toggle" onchange="onDevViewModeChange()"><span class="slider"></span><span class="switch-label" id="dev-view-label">詳細</span></span></label>
         <label class="small muted" id="dev-grid-cols-wrap">每列格數 <select id="dev-grid-cols" onchange="onDevGridColsChange()"><option value="2">2 格</option><option value="3">3 格</option><option value="4">4 格</option></select></label>
         <label class="small muted">輪詢篩選 <select id="dev-poll-filter" onchange="onDevPollFilterChange()"><option value="all">全部</option><option value="on">啟用輪詢</option><option value="off">未啟用輪詢</option></select></label>
       </div>
@@ -274,8 +270,7 @@ html.dark .device-thumb,html.dark .simple-device-img,html.dark .ed-image-preview
   <!-- ================= 調適 ================= -->
   <section id="tab-debug" class="tab">
     <div class="card"><h2>RS485 裝置調適（Modbus RTU 指令）</h2>
-      <div class="help">選擇目標裝置後輸入 Modbus RTU 的 HEX 指令即可。送出時系統會檢查 HEX，必要時自動補上站號或 CRC。<br>
-      指令走 ET2200 的 MQTT sub 主題（與本機輪詢同一條路），不需串口心跳；需要 ET2200 至少有一條已啟用的 MQTT Socket 連線。</div>
+      <div class="help">選擇目標裝置後輸入 Modbus RTU 的 HEX 指令即可。送出時系統會檢查 HEX，必要時自動補上站號或 CRC。指令會經 add-on 的 MQTT 連線送至目標裝置；請確認 ET2200 已連上本 add-on 的 MQTT 伺服器（或所設定的 MQTT Broker）。</div>
       <div class="formgrid">
         <label class="f">目標裝置（可選；未含站號時使用此站號）<select id="dbg-dev" onchange="debugDeviceChanged()"><option value="">— 自訂（不帶站號）—</option></select></label>
         <label class="f" style="grid-column:1/-1">RTU 指令 HEX<input id="dbg-hex" class="mono" style="width:100%"></label>
@@ -285,7 +280,7 @@ html.dark .device-thumb,html.dark .simple-device-img,html.dark .ed-image-preview
       <pre class="out" id="dbg-out">尚未送出</pre>
     </div>
     <div class="card"><h2>本機裝置定義：修改站號</h2>
-      <div class="help">只更新本 add-on 裡「RS485 裝置」的從站站號（若您已用上面的 Modbus 寫入把感測器站號改掉，也要同步改這裡）。</div>
+      <div class="help">只更新本 add-on 中的裝置站號，不會寫入實體裝置；若已用 Modbus 指令變更感測器站號，請同步在此修改。</div>
       <div class="formgrid">
         <label class="f">裝置<select id="dbg2-dev"></select></label>
         <label class="f">新站號 (1–247)<input id="dbg2-slave" type="number" min="1" max="247"></label>
@@ -344,7 +339,13 @@ html.dark .device-thumb,html.dark .simple-device-img,html.dark .ed-image-preview
       <div class="row"><h2 style="margin:0">系統日誌</h2><div class="spacer"></div>
         <button class="ghost" onclick="loadLogs()">重新整理</button>
         <button class="danger" onclick="clearLogs()">清除日誌</button></div>
-      <div class="help" style="margin-top:8px">紀錄系統訊息：ET2200、MQTT、網路的連線／斷線事件，以及 add-on 啟動事件。最多保留最近 500 筆。</div>
+      <div class="help" style="margin-top:8px">紀錄系統事件（ET2200、MQTT、網路、Add-on 與控制命令）。可選擇紀錄等級，並依類別與層級篩選；最多保留最近 500 筆。</div>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:10px;align-items:center">
+        <label class="small muted">紀錄等級 <select id="log-record-level" onchange="saveLogRecordLevel()"><option value="all">全部</option><option value="error">錯誤</option><option value="off">關閉</option></select></label>
+        <label class="small muted">類別 <select id="log-filter-cat" onchange="renderLogs()"><option value="all">全部</option><option value="system">系統</option><option value="et2200">ET2200</option><option value="mqtt">MQTT</option><option value="network">網路</option><option value="addon">Add-on</option></select></label>
+        <label class="small muted">層級 <select id="log-filter-level" onchange="renderLogs()"><option value="all">全部</option><option value="info">資訊</option><option value="warn">警告</option><option value="error">錯誤</option></select></label>
+        <span class="help" id="log-count"></span>
+      </div>
       <div id="logs-box" class="log-list small muted" style="margin-top:10px">載入中…</div>
     </div>
   </section>
@@ -356,52 +357,52 @@ html.dark .device-thumb,html.dark .simple-device-img,html.dark .ed-image-preview
         <button class="ghost" onclick="exportMqttSettings()">匯出</button>
         <button class="ghost" onclick="importMqttSettings()">匯入</button>
         <button class="ghost" onclick="reloadMqttForm()">重新讀取</button></div>
-      <div class="help">add-on 作為 MQTT 客戶端，連線到 HA MQTT Broker（或自行輸入的 Broker），用來發佈 Home Assistant Discovery 與解碼後的狀態值。<b>一次只會啟動一種連線方式</b>：<br>• <b>自動搜尋 Supervisor MQTT</b>：向 Supervisor 取得 HA Mosquitto broker 的連線資料。<br>• <b>手動設定</b>：使用下面自行填寫的 Broker 主機／埠／帳密。<br>若 ET2200 仍直接連到這個 Broker，也會訂閱其回報的原始幀；改用本頁下方的 MQTT／TCP 伺服器時，資料會先由 add-on 接收再轉發。</div>
+      <div class="help">add-on 作為 MQTT 客戶端，連線到 HA MQTT Broker（或自行輸入的 Broker），用來發佈 Home Assistant Discovery 與解碼後的狀態值。<br>以「MQTT 連線方式」滑動開關選擇：<b>關＝自動搜尋 Supervisor MQTT</b>（向 Supervisor 取得 HA Mosquitto broker 的連線資料）；<b>開＝手動設定</b>（使用下方自行填寫的 Broker 主機／埠／帳密）。一次只會啟動一種連線方式。<br>若 ET2200 仍直接連到這個 Broker，也會訂閱其回報的原始幀；建議改用本頁下方的 MQTT／TCP／UDP 伺服器，由 add-on 接收、解碼後再轉發。</div>
       <div class="formgrid">
-        <label class="f">MQTT 連線方式<select id="mq-mode" onchange="mqModeChanged()"><option value="auto">自動搜尋 Supervisor MQTT</option><option value="manual">手動設定</option></select></label>
+        <label class="f switch-field">MQTT 連線方式<span class="switch"><input type="checkbox" id="mq-mode" onchange="mqModeChanged()"><span class="slider"></span><span class="switch-label" id="mq-mode-label">自動</span></span></label>
         <label class="f">Broker 主機<input id="mq-host" autocomplete="off"></label>
         <label class="f">Broker 埠<input id="mq-port" type="number" min="1" max="65535" value="1883"></label>
         <label class="f">用戶名<input id="mq-user" autocomplete="off"></label>
         <label class="f">密碼（已隱藏；保持 ******** 不變）<input id="mq-pass" type="password" autocomplete="new-password"></label>
         <label class="f">Client ID（可空白＝自動）<input id="mq-cid" autocomplete="off"></label>
-        <label class="f" style="grid-column:1/-1">訂閱的 ET2200 主題（逗號分隔）<input id="mq-topics" value="ET2200/+/+/pub/#"></label>
+        <label class="f" style="grid-column:1/-1">訂閱的 ET2200 主題（僅 ET2200 直接連 Broker 時使用；逗號分隔）<input id="mq-topics" value="ET2200/+/+/pub/#"></label>
       </div>
       <div class="row" style="margin-top:12px"><button class="primary" onclick="saveMqttSettings()">儲存 MQTT 設定</button><span class="help" id="mq-status"></span></div>
     </div>
     <div class="card" id="mqtt-server-card">
       <div class="row"><h2 style="margin:0">MQTT 伺服器</h2><div class="spacer"></div><span id="ms-status" class="help"></span></div>
-      <div class="help">讓 ET2200 直接連線到本 add-on 的內建 MQTT 伺服器（add-on 主機：<b id="ms-host">—</b>）。<br>
-      ET2200 的 Socket 類型選 <b>MQTT</b>，Server 位址填本 add-on 主機 IP，端口填下方監聽端口（預設 18889）；用戶名／密碼依下方設定，兩者空白＝接受任意帳密。<br>
-      收到的資料會由 add-on 解碼，並經上方「MQTT 客戶端」發佈為 Home Assistant 狀態。</div>
+      <div class="help">讓 ET2200 以 MQTT 直接連線到本 add-on 的內建 MQTT 伺服器（add-on 主機：<b id="ms-host">—</b>）。add-on 接收原始資料後會解碼，並透過上方「MQTT 客戶端」發佈 Home Assistant 狀態。<br>
+      ET2200 設定：網路連線 → Socket 類型選 <b>MQTT</b>，Server 位址填本 add-on 主機，端口填下方監聽端口（預設 18889）；使用者名稱／密碼留空＝不驗證，若下方有設定則 ET2200 需填相同帳密。</div>
       <div class="formgrid">
-        <label class="f">啟用 MQTT 伺服器<select id="ms-enabled"><option value="false">否</option><option value="true">是</option></select></label>
+        <label class="f switch-field">啟用 MQTT 伺服器<span class="switch"><input type="checkbox" id="ms-enabled"><span class="slider"></span></span></label>
         <label class="f">監聽端口<input id="ms-port" type="number" min="1" max="65535" value="18889"></label>
         <label class="f">使用者名稱（空白＝不驗證）<input id="ms-user" autocomplete="off"></label>
         <label class="f">密碼（空白＝不驗證）<input id="ms-pass" type="password" autocomplete="new-password"></label>
       </div>
-      <div class="help">HA add-on 預設已將主機 18889 對應到容器 18889；若修改監聽埠，請自行在 add-on 網路設定調整埠映射。</div>
+      <div class="help">HA add-on 預設映射：主機 18889/tcp → 容器 18889/tcp。若修改監聽埠，請同時調整 add-on 網路設定中的埠映射。</div>
       <div class="row" style="margin-top:10px"><button class="primary" onclick="saveMqttServer()">儲存 MQTT 伺服器</button><span class="help" id="ms-msg"></span></div>
     </div>
     <div class="card" id="tcp-server-card">
       <div class="row"><h2 style="margin:0">TCP 伺服器</h2><div class="spacer"></div><span id="ts-status" class="help"></span></div>
-      <div class="help">讓 ET2200 直接以 TCP Socket 連線到本 add-on（add-on 主機：<b id="ts-host">—</b>）。<br>
-      ET2200 的 Socket 類型選 <b>TCP</b>，Server 位址填本 add-on 主機 IP，端口填下方監聽端口（預設 19000）。<br>
-      收到的 Modbus RTU 資料會由 add-on 解碼，並經 MQTT 客戶端發佈為 Home Assistant 狀態。</div>
+      <div class="help">讓 ET2200 以 TCP Socket 將 Modbus RTU 資料直接送到本 add-on。add-on 接收後會解碼，並透過「MQTT 客戶端」發佈 Home Assistant 狀態。<br>
+      ET2200 設定：網路連線 → Socket 類型選 <b>TCP</b>，Server 位址填本 add-on 主機（<b id="ts-host">—</b>），端口填下方監聽端口（預設 19000）。</div>
       <div class="formgrid">
-        <label class="f">啟用 TCP 伺服器<select id="ts-enabled"><option value="false">否</option><option value="true">是</option></select></label>
+        <label class="f switch-field">啟用 TCP 伺服器<span class="switch"><input type="checkbox" id="ts-enabled"><span class="slider"></span></span></label>
         <label class="f">監聽端口<input id="ts-port" type="number" min="1" max="65535" value="19000"></label>
       </div>
-      <div class="help">HA add-on 預設已將主機 19000 對應到容器 19000；若修改監聽埠，請自行在 add-on 網路設定調整埠映射。</div>
+      <div class="help">HA add-on 預設映射：主機 19000/tcp → 容器 19000/tcp。若修改監聽埠，請同時調整 add-on 網路設定中的埠映射。</div>
       <div class="row" style="margin-top:10px"><button class="primary" onclick="saveTcpServer()">儲存 TCP 伺服器</button><span class="help" id="ts-msg"></span></div>
     </div>
     <div class="card" id="udp-server-card">
-      <div class="row"><h2 style="margin:0">UDP 接收（選用）</h2></div>
-      <div class="help">UDP 接收是本 add-on 的額外接收路徑。ET2200 的 Socket 類型選 <b>UDP</b>，Server 位址填本 add-on 主機 IP，端口填下方監聽端口（預設 19001）。</div>
+      <div class="row"><h2 style="margin:0">UDP 伺服器</h2><div class="spacer"></div><span id="set-rx-status" class="help"></span></div>
+      <div class="help">讓 ET2200 以 UDP 將 Modbus RTU 資料直接送到本 add-on。add-on 接收後會解碼，並透過「MQTT 客戶端」發佈 Home Assistant 狀態；適合低延遲、不需 TCP 連線的應用。<br>
+      ET2200 設定：網路連線 → Socket 類型選 <b>UDP</b>，Server 位址填本 add-on 主機（<b id="us-host">—</b>），端口填下方監聽端口（預設 19001）。</div>
       <div class="formgrid">
-        <label class="f">啟用 UDP 接收<select id="set-udp-en"><option value="true">是</option><option value="false">否</option></select></label>
-        <label class="f">UDP 端口<input id="set-udp-port" type="number" min="1" max="65535"></label>
+        <label class="f switch-field">啟用 UDP 伺服器<span class="switch"><input type="checkbox" id="set-udp-en"><span class="slider"></span></span></label>
+        <label class="f">監聽端口<input id="set-udp-port" type="number" min="1" max="65535" value="19001"></label>
       </div>
-      <div class="row" style="margin-top:10px"><button class="primary" onclick="saveUdpServer()">儲存 UDP 接收</button><span class="help" id="set-rx-status"></span></div>
+      <div class="help">HA add-on 預設映射：主機 19001/udp → 容器 19001/udp。若修改監聽埠，請同時調整 add-on 網路設定中的埠映射。</div>
+      <div class="row" style="margin-top:10px"><button class="primary" onclick="saveUdpServer()">儲存 UDP 伺服器</button></div>
     </div>
   </section>
 
@@ -559,8 +560,8 @@ html.dark .device-thumb,html.dark .simple-device-img,html.dark .ed-image-preview
 "use strict";
 let STATUS = null, DEVICES = [], TYPES = [], DCLASSES = [], SCLASSES = [];
 const OPEN_REGS = new Set();
-const DASH_DEFAULT = ["stat-devices","stat-regs","stat-frames","stat-decoded","gateway","mqtt","heartbeat","sockets","raw-frames"];
-const COLLAPSE_DEFAULT = { "heartbeat": false, "sockets": false, "raw-frames": true, "frames2": false };
+const DASH_DEFAULT = ["stat-devices","stat-regs","stat-frames","stat-decoded","gateway","mqtt"];
+const COLLAPSE_DEFAULT = { "frames2": false };
 let COLLAPSED = Object.assign({}, COLLAPSE_DEFAULT);
 try { COLLAPSED = Object.assign(COLLAPSED, JSON.parse(localStorage.getItem("et2200_dash_collapsed") || "{}")); } catch (e) {}
 const DEVLOG_COLLAPSED = new Set();
@@ -583,7 +584,7 @@ try { FRAME_RESULT_FILTER = localStorage.getItem("et2200_frame_result_filter") |
 let EDIT_IMAGE = "";
 let TEXTIO_ON_IMPORT = null, TEXTIO_FILENAME = "et2200_settings.json";
 /* ---------- v1.0: theme & language ---------- */
-const I18N_EN = {"總覽": "Overview", "RS485 裝置": "RS485 devices", "網路介面": "Network", "串口": "UART", "網路連線": "Sockets", "IO 邏輯": "IO logic", "系統": "System", "調適": "Commissioning", "測試 / 即時資料": "Test / live data", "設定": "Settings", "清除": "Clear", "已啟用寄存器 → 實體": "Enabled registers → entities", "已接收 RTU 幀": "RTU frames received", "成功解碼次數": "Successful decodes", "IOTRouter ET2200 閘道": "IOTRouter ET2200 gateway", "狀態": "Status", "載入中…": "Loading…", "ET2200 串口心跳（RS485 採集指令）": "ET2200 serial heartbeat (RS485 poll commands)", "ET2200 網路連線（Socket 出口）": "ET2200 sockets", "最近收到的原始幀": "Recent raw frames", "展開 ▾": "Expand ▾", "收摺 ▴": "Collapse ▴", "尚無資料": "No data yet", "＋ 新增 RS485 裝置": "+ Add RS485 device", "RS485 裝置調適（Modbus RTU 指令）": "RS485 commissioning (Modbus RTU command)", "送出": "Send", "送出與回報視窗（只會顯示送出後收到的資料）": "Send / response window (only data received after sending)", "尚未送出": "Not sent yet", "本機裝置定義：修改站號": "Local device definition: change slave ID", "裝置": "Device", "新站號 (1–247)": "New slave ID (1–247)", "更新本機裝置站號": "Update local slave ID", "波特率": "Baud rate", "資料位": "Data bits", "停止位": "Stop bits", "校驗": "Parity", "無校驗": "None", "奇校驗": "Odd", "偶校驗": "Even", "分幀間隔 (ms)": "Inter-frame gap (ms)", "儲存 ET2200 串口參數": "Save ET2200 UART settings", "即時數值": "Live values", "RTU 幀測試（HTTP ingest）": "RTU frame test (HTTP ingest)", "解碼此幀": "Decode this frame", "尚未測試": "Not tested yet", "最近幀記錄": "Recent frames", "Discovery 設定": "Discovery settings", "儲存設定": "Save settings", "內建 TCP / UDP 接收（選用）": "Built-in TCP / UDP receivers (optional)", "啟用 TCP 接收": "Enable TCP receiver", "啟用 UDP 接收": "Enable UDP receiver", "TCP 端口": "TCP port", "UDP 端口": "UDP port", "說明": "Notes", "MQTT 用戶端設定": "MQTT client settings", "重新讀取": "Reload", "啟用 MQTT 用戶端": "Enable MQTT client", "否（停用）": "No (disabled)", "是": "Yes", "否": "No", "Broker 主機": "Broker host", "Broker 埠": "Broker port", "用戶名": "Username", "儲存 MQTT 設定": "Save MQTT settings", "網路介面（ET2200 原始設定）": "Network (ET2200 raw settings)", "基礎": "Base", "乙太網": "Ethernet", "串口設定（ET2200 原始設定）": "UART settings (ET2200 raw settings)", "心跳（採集指令）": "Heartbeat (poll commands)", "IO 設定（ET2200 原始設定）": "IO settings (ET2200 raw settings)", "網路連線 / Socket 出口（ET2200 原始設定）": "Sockets (ET2200 raw settings)", "IO 邏輯（8 組）": "IO logic (8 rules)", "系統資訊": "System info", "固件更新": "Firmware update", "上傳並更新": "Upload & update", "尚未上傳": "Not uploaded", "設備密碼": "Device password", "變更密碼": "Change password", "系統命令": "System commands", "重啟 ET2200": "Reboot ET2200", "重啟 add-on": "Restart add-on", "恢復出廠設定": "Factory reset", "已連線": "Connected", "未連線": "Disconnected", "已啟用": "Enabled", "未啟用": "Not enabled", "正常": "OK", "無法連線": "Unreachable", "啟用中": "Enabled", "停用": "Disabled", "編輯 / 寄存器": "Edit / registers", "重新產生實體": "Regenerate entities", "刪除": "Delete", "最新寄存器資料（自動捲動）": "Latest register data (auto-scroll)", "目標裝置（選取後自動帶入站號）": "Target device (fills slave ID automatically)", "RTU 指令 HEX（站號已帶入）": "RTU command HEX (slave ID prefilled)", "— 自訂（不帶站號）—": "— Custom (no slave ID) —", "輪詢週期（秒）": "Poll interval (s)", "本機輪詢（add-on 主動讀取）": "Local polling (add-on reads registers)", "要輪詢的寄存器 key（逗號分隔；空白＝全部啟用）": "Registers to poll (comma-separated keys; blank = all enabled)", "從站位址 (1–247)": "Slave address (1–247)", "起始暫存器（留空＝自動學習）": "Start register (blank = auto learn)", "製造商": "Manufacturer", "型號": "Model", "名稱": "Name", "啟用": "Enable", "寄存器表": "Register table", "關閉": "Close", "取消": "Cancel", "儲存並產生實體": "Save & create entities", "＋ 新增寄存器": "+ Add register", "最後解碼": "Last decoded", "從站": "Slave", "起始": "Start", "已連線 MQTT": "MQTT connected", "未連線 MQTT": "MQTT offline", "已更新站號": "Slave ID updated", "已送出調適指令": "Commissioning command sent", "尚未收到回報…": "No response received yet…", "已停用（不使用 MQTT，也不自動搜尋）": "Disabled (no MQTT, no auto-discovery)", "本機輪詢（是否啟用、輪詢秒數、要輪詢哪些寄存器）現在改在「RS485 裝置」各自裝置的編輯視窗內設定。": "Local polling (enable, interval, registers) is now configured inside each RS485 device's editor.", "送出中…": "Sending…", "送出失敗：": "Send failed: ", "失敗：": "Failed: ", "錯誤：": "Error: ", "ID（小寫英文 / 數字 / 底線）": "ID (lowercase letters / digits / underscore)", "裝置資訊": "Device information", "寄存器表（每條寄存器 → 一個 HA 感測器實體）": "Register table (each register → one HA sensor entity)", "自訂排列": "Customize layout", "完成排列": "Done arranging", "恢復預設": "Reset to default", "可拖曳區塊，或用箭頭調整總覽區塊的順序；排列會自動記住。": "Drag blocks or use the arrows to reorder the overview; the layout is saved automatically.", "⠿ 拖曳排序": "⠿ Drag to reorder", "↑ 上移": "↑ Up", "↓ 下移": "↓ Down", "最新寄存器資料": "Latest register data", "紀錄設定 ▾": "Record settings ▾", "紀錄設定 ▴": "Record settings ▴", "是否紀錄資料": "Record data", "僅記錄以下 RS485 裝置的資料": "Only record data for these RS485 devices", "已恢復預設排列": "Default layout restored", "儲存紀錄設定失敗: ": "Failed to save record settings: ", "關閉後只停止新增「最近幀記錄」與裝置資料紀錄，仍會持續解碼與發佈狀態。": "When off, new recent frames and device data logs stop being recorded; decoding and state publishing continue.", "目前沒有已設定或已收到的 RS485 裝置": "No configured or received RS485 devices yet", "日誌": "Logs", "系統日誌": "System log", "清除日誌": "Clear log", "重新整理": "Refresh", "預設": "Default", "警告": "Warning", "資訊": "Info", "網路": "Network", "紀錄篩選設定": "Record filter settings", "▾ 篩選 RS485 裝置": "▾ Filter RS485 devices", "▸ 篩選 RS485 裝置": "▸ Filter RS485 devices", "搜索名稱或站號…": "Search by name or slave ID…", "關閉後只停止新增「最近幀記錄」，RS485 裝置的最新寄存器資料仍會持續更新。": "When off, only new recent frame logs stop; the latest register data on RS485 devices continues to update.", "匯出": "Export", "匯入": "Import", "排序": "Sort", "顯示方式": "View", "輪詢篩選": "Poll filter", "超時": "Timeout", "啟用輪詢": "Enable polling", "套用": "Apply", "結果篩選": "Result filter", "全部": "All", "可解析": "Parsed", "無法解析": "Unparsed", "裝置圖片": "Device image", "套用 URL": "Apply URL", "清除圖片": "Clear image", "複製文字": "Copy text", "下載 .json": "Download .json", "選擇檔案…": "Choose file…", "匯出 RS485 本地設定": "Export RS485 local settings", "匯入 RS485 本地設定": "Import RS485 local settings", "匯出 MQTT 本地設定": "Export MQTT local settings", "匯入 MQTT 本地設定": "Import MQTT local settings", "站號": "Slave ID", "ID": "ID", "詳細": "Detailed", "簡易": "Simple", "未啟用輪詢": "Polling off", "保留筆數（30~1000）": "Keep records (30–1000)", "只記錄無法解析的幀": "Record unparsed frames only", "每列格數": "Cards per row", "間隔": "Interval", "拖曳排序": "Drag to reorder", "尚無啟用實體": "No enabled entities", "ET2200 連線正常": "ET2200 online", "MQTT 已連線": "MQTT connected", "連線狀態": "Connection status", "主機": "Host", "型號 / SN": "Model / SN", "韌體版本": "Firmware version", "Modbus 位址": "Modbus address", "WiFi 客戶端": "WiFi client", "串口參數": "Serial parameters", "IO 數量": "IO count", "連線方式": "Connection mode", "手動設定": "Manual settings", "ET2200 資料出口（Socket）": "ET2200 data sockets", "訂閱 topics": "Subscribed topics", "本機輪詢": "Local polling", "TCP 接收": "TCP receiver", "UDP 接收": "UDP receiver", "MQTT 錯誤": "MQTT error", "實體透過 MQTT Discovery 發佈；每條啟用的寄存器產生一個感測器實體。": "Entities are published via MQTT Discovery; each enabled register creates a sensor entity.", "週期(s)": "Period (s)", "採集指令 (HEX)": "Acquisition command (HEX)", "解碼": "Decode", "出口": "Socket", "類型": "Type", "位址": "Address", "埠": "Port", "秒": "s", "↑ 升冪": "↑ Ascending", "↓ 降冪": "↓ Descending", "本機輪詢 啟用": "Local polling: on", "本機輪詢 停用": "Local polling: off", "功能碼": "Function", "型別": "Type", "縮放": "Scale", "單位": "Unit", "在 ET2200 後面可擴充多台 RS485 裝置。每台裝置用「從站位址」識別，寄存器表可自訂位址 / 功能碼 / 資料型別 / 縮放 / 單位 / device_class，儲存後即自動產生 HA 實體。輪詢會依站號順序由上而下逐台送出，收到回覆或超過逾時秒數後才輪詢下一台。": "Multiple RS485 devices can be added behind the ET2200. Each device is identified by its slave address; the register table supports custom address / function code / data type / scale / unit / device_class, and saving immediately creates HA entities. Polling runs sequentially by slave address: it moves to the next device after a reply or a timeout.", "WiFi 熱點 / 客戶端": "WiFi AP / Client", "進階（Ping）": "Advanced (Ping)", "上傳 ET2200 官方韌體檔（只接受": "Upload the official ET2200 firmware file (only ", "，最大 4 MB）。上傳成功後需重啟系統才會套用。": ", max 4 MB). Restart the system after a successful upload to apply it.", "修改 ET2200 Web 登入密碼（6~32 字元）。變更後請同步修改本 add-on 的「配置」選項": "Change the ET2200 Web login password (6–32 characters). After changing it, also update this add-on's Configuration option", "，否則之後無法讀取閘道資訊。": ", otherwise gateway information cannot be read afterwards.", "恢復出廠會清除 ET2200 全部設定（含網路設定），請謹慎操作。": "Factory reset clears all ET2200 settings (including network settings). Proceed with caution.", "MQTT 設定": "MQTT settings", "選擇 MQTT 連線方式，": "Choose the MQTT connection mode; ", "一次只會啟動其中一種": "only one mode runs at a time.", "自動搜尋 Supervisor MQTT": "Auto-discover Supervisor MQTT", "：向 Supervisor 取得 HA Mosquitto broker 的連線資料。": ": get connection details for the HA Mosquitto broker from Supervisor.", "：使用下面自行填寫的 Broker 主機／埠／帳密。": ": use the broker host / port / credentials entered below.", "add-on 以 MQTT client 身分連線，訂閱 ET2200 回報的原始幀，並發佈 Home Assistant Discovery／狀態值。": "The add-on connects as an MQTT client, subscribes to raw frames reported by ET2200, and publishes Home Assistant Discovery / state values.", "MQTT 連線方式": "MQTT connection mode", "密碼（已隱藏；保持 ******** 不變）": "Password (hidden; leave ******** unchanged)", "Client ID（可空白＝自動）": "Client ID (blank = auto)", "訂閱的 ET2200 主題（逗號分隔）": "Subscribed ET2200 topics (comma separated)", "選擇目標裝置後輸入 Modbus RTU 的 HEX 指令即可。送出時系統會檢查 HEX，必要時自動補上站號或 CRC。": "Choose a target device and enter a Modbus RTU HEX command. HEX is validated when sending, and the slave ID or CRC is added automatically when needed.", "指令走 ET2200 的 MQTT sub 主題（與本機輪詢同一條路），不需串口心跳；需要 ET2200 至少有一條已啟用的 MQTT Socket 連線。": "Commands use the ET2200 MQTT sub topic (the same path as local polling) and do not need serial heartbeat; at least one enabled MQTT Socket connection is required.", "目標裝置（可選；未含站號時使用此站號）": "Target device (optional; this slave ID is used when the command has none)", "RTU 指令 HEX": "RTU command HEX", "只更新本 add-on 裡「RS485 裝置」的從站站號（若您已用上面的 Modbus 寫入把感測器站號改掉，也要同步改這裡）。": "Only updates the slave ID of the RS485 device in this add-on. If you changed the sensor slave ID using the Modbus write above, update it here too.", "ET2200 串口參數（波特率 / 資料位 / 停止位 / 校驗）": "ET2200 serial parameters (baud / data bits / stop bits / parity)", "此為 ET2200 的 UART 設定，會影響它與所有 RS485 裝置的通信。": "These are the ET2200 UART settings and affect communication with all RS485 devices.", "輸入 Modbus RTU 回應幀的 HEX（含 CRC）。可用來驗證寄存器解碼，不需要實體裝置。": "Enter the HEX of a Modbus RTU response frame (including CRC). Use it to test register decoding without a physical device.", "時間": "Time", "來源": "Source", "結果": "Result", "Discovery prefix、Node prefix 與接收埠只在這個網頁設定（不再放在 add-on 的 Configuration）。": "Discovery prefix, Node prefix and receiver ports are configured only on this page (no longer in the add-on Configuration).", "Node prefix（實體狀態 topic 前綴）": "Node prefix (entity state topic prefix)", "訂閱的 ET2200 MQTT topic（逗號分隔）": "Subscribed ET2200 MQTT topics (comma separated)", "ET2200 的「網路連線」出口可設為 TCP 或 UDP 並指向本 add-on 的監聽埠，add-on 會直接接收 RS485 幀並解碼；這只是額外的接收路徑，使用 MQTT 用戶端即可，不需開啟。": "ET2200 sockets can be set to TCP or UDP and pointed at this add-on's listening ports; the add-on receives and decodes RS485 frames directly. This is an optional receive path; MQTT is sufficient and you do not need to enable it.", "TCP 未監聽 ・ UDP 未監聽": "TCP not listening · UDP not listening", "• 在「MQTT/TCP」分頁選擇": "• On the MQTT tab choose ", "或": " or ", "；只會啟動其中一種連線。": "; only one connection runs at a time.", "• 每台 RS485 裝置以從站地址比對；起始位址會依序嘗試：裝置起始位址設定 → 心跳學習值 → 最小暫存器位址 → 0，取解出最多值的組合。": "• Each RS485 device is matched by slave address; the start address is tried in order: device start address → heartbeat learned value → lowest register address → 0, choosing the combination that decodes the most values.", "• 支援型別：uint16 / int16 / uint32 / int32 / float32 / float64 / bool；功能碼 01–04。": "• Supported types: uint16 / int16 / uint32 / int32 / float32 / float64 / bool; function codes 01–04.", "• 刪除裝置或寄存器時，會清除對應的 MQTT Discovery 設定，HA 實體亦會移除。": "• Deleting a device or register clears the corresponding MQTT Discovery configuration and removes the HA entity.", "紀錄系統訊息：ET2200、MQTT、網路的連線／斷線事件，以及 add-on 啟動事件。最多保留最近 500 筆。": "System messages: ET2200 / MQTT / network connect and disconnect events, and add-on startup events. The latest 500 entries are kept.", "類別": "Category", "層級": "Level", "訊息": "Message", "編輯排列": "Edit arrangement", "尚未收到資料": "No data yet", "設定已儲存": "Settings saved", "網路已連線": "Network online", "網路已斷線（無法連到外部網路）": "Network offline (cannot reach external network)", "ET2200 連線": "ET2200 connection", "ET2200 連線失敗或斷線時，add-on 會依此間隔自動重新嘗試連線；正常連線時仍維持定期刷新。秒數可用小數。": "When ET2200 is disconnected or fails to connect, the add-on retries at this interval. While connected it keeps the normal refresh period. Decimal seconds are allowed.", "斷線時自動重新連線間隔（秒）": "Auto-reconnect interval while disconnected (s)", "ET2200 無法連線": "ET2200 offline", "全部停用 — ET2200 無法送出 RS485 資料": "All disabled — ET2200 cannot send RS485 data", "無心跳設定": "No heartbeat settings", "無資料": "No data", "連線 ET2200": "Connect ET2200", "ET2200 Web 未連線": "ET2200 Web offline", "ET2200 Web 已連線": "ET2200 Web connected", "TCP 伺服器": "TCP server", "MQTT 伺服器": "MQTT server", "MQTT 客戶端": "MQTT client", "add-on 作為 MQTT 客戶端，連線到 HA MQTT Broker（或自行輸入的 Broker），用來發佈 Home Assistant Discovery 與解碼後的狀態值。": "The add-on acts as an MQTT client to the HA MQTT Broker (or a manually entered broker) and publishes Home Assistant Discovery and decoded state values.", "一次只會啟動一種連線方式": "only one connection mode runs at a time.", "若 ET2200 仍直接連到這個 Broker，也會訂閱其回報的原始幀；改用本頁下方的 MQTT／TCP 伺服器時，資料會先由 add-on 接收再轉發。": "If ET2200 still publishes directly to this broker, the add-on also subscribes to its raw frames. When using the MQTT / TCP servers below, the add-on receives the data first and forwards it.", "讓 ET2200 直接連線到本 add-on 的內建 MQTT 伺服器（add-on 主機：": "Let ET2200 connect directly to the add-on's built-in MQTT server (add-on host: ", "ET2200 的 Socket 類型選": "Set the ET2200 Socket type to ", "，Server 位址填本 add-on 主機 IP，端口填下方監聽端口（預設 18889）；用戶名／密碼依下方設定，兩者空白＝接受任意帳密。": ", enter this add-on host's IP as the Server address, and use the listening port below (default 18889). Username / password follow the settings below; both blank = accept any credentials.", "收到的資料會由 add-on 解碼，並經上方「MQTT 客戶端」發佈為 Home Assistant 狀態。": "Received data is decoded by the add-on and published as Home Assistant state through the MQTT client above.", "啟用 MQTT 伺服器": "Enable MQTT server", "監聽端口": "Listening port", "使用者名稱（空白＝不驗證）": "Username (blank = no auth)", "密碼（空白＝不驗證）": "Password (blank = no auth)", "HA add-on 預設已將主機 18889 對應到容器 18889；若修改監聽埠，請自行在 add-on 網路設定調整埠映射。": "The HA add-on maps host port 18889 to container port 18889 by default. If you change the listening port, adjust the add-on network port mapping yourself.", "儲存 MQTT 伺服器": "Save MQTT server", "讓 ET2200 直接以 TCP Socket 連線到本 add-on（add-on 主機：": "Let ET2200 connect directly to this add-on over a TCP socket (add-on host: ", "，Server 位址填本 add-on 主機 IP，端口填下方監聽端口（預設 19000）。": ", enter this add-on host's IP as the Server address, and use the listening port below (default 19000).", "收到的 Modbus RTU 資料會由 add-on 解碼，並經 MQTT 客戶端發佈為 Home Assistant 狀態。": "Received Modbus RTU data is decoded by the add-on and published as Home Assistant state through the MQTT client.", "啟用 TCP 伺服器": "Enable TCP server", "HA add-on 預設已將主機 19000 對應到容器 19000；若修改監聽埠，請自行在 add-on 網路設定調整埠映射。": "The HA add-on maps host port 19000 to container port 19000 by default. If you change the listening port, adjust the add-on network port mapping yourself.", "儲存 TCP 伺服器": "Save TCP server", "內建 UDP 接收（選用）": "Built-in UDP receiver (optional)", "UDP 接收是本 add-on 的額外接收路徑；MQTT 伺服器與 TCP 伺服器已移至": "UDP receiving is an extra receive path for this add-on; the MQTT server and TCP server have moved to the ", "分頁設定，可將 ET2200 直接指向本 add-on。": " tab, where ET2200 can connect directly to this add-on.", "UDP 未監聽": "UDP not listening", "未啟動": "Not started", "ET2200 Web 尚未連線。請按最上方導覽列的「連線 ET2200」按鈕（或各頁的「重新讀取」按鈕）手動連線。add-on 不會在背景自動連線 ET2200 Web。": "ET2200 Web is not connected. Press \"Connect ET2200\" at the top of the navigation bar (or \"Reload\" on the page) to connect manually. The add-on will not connect to ET2200 Web in the background.", "正在手動連線 ET2200 Web…": "Connecting to ET2200 Web manually…", "ET2200 Web 連線失敗：": "ET2200 Web connection failed: ", "已重新載入顯示狀態": "Display status reloaded", "MQTT 伺服器設定已儲存": "MQTT server settings saved", "TCP 伺服器設定已儲存": "TCP server settings saved", "MQTT 伺服器端口需 1~65535": "MQTT server port must be 1–65535", "TCP 伺服器端口需 1~65535": "TCP server port must be 1–65535", "ET2200連線": "Connect ET2200", "ET2200斷開連線": "Disconnect ET2200", "ET2200 Web 已手動斷開": "ET2200 Web disconnected manually", "手動斷開連線": "Disconnected manually", "ET2200 Web 已斷開連線": "ET2200 Web disconnected", "ET2200 Web 斷開連線失敗：": "Failed to disconnect ET2200 Web: ", "手動連線／斷開 ET2200 Web": "Connect / disconnect ET2200 Web manually", "手動斷開 ET2200 Web": "Disconnect ET2200 Web manually", "手動連線 ET2200 Web": "Connect ET2200 Web manually", "UDP 接收（選用）": "UDP receiver (optional)", "UDP 接收是本 add-on 的額外接收路徑。ET2200 的 Socket 類型選": "UDP receiving is an extra receive path for this add-on. Set the ET2200 Socket type to ", "，Server 位址填本 add-on 主機 IP，端口填下方監聽端口（預設 19001）。": ", enter this add-on host's IP as the Server address, and use the listening port below (default 19001).", "儲存 UDP 接收": "Save UDP receiver", "UDP 接收設定已儲存": "UDP receiver settings saved", "UDP 端口需 1~65535": "UDP port must be 1–65535", "Discovery prefix 與 Node prefix 只在這個網頁設定（不再放在 add-on 的 Configuration）。": "Discovery prefix and Node prefix are configured only on this page (no longer in the add-on Configuration).", "Discovery prefix 與 Node prefix 會實際套用到 MQTT Discovery／狀態 topic。「訂閱的 ET2200 MQTT topic」只在 ET2200 直接發佈到 HA Broker 時使用；使用內建 MQTT 伺服器時由伺服器接收，不受此欄影響。": "Discovery prefix and Node prefix apply to MQTT Discovery and state topics. The subscribed ET2200 MQTT topics are only used when ET2200 publishes directly to the HA broker; with the built-in MQTT server, frames are received there and this field does not affect them.", "內建裝置": "Built-in device", "無法刪除": "Non-deletable", "由 add-on 自動發佈 MQTT 狀態與 HA 實體（唯讀）": "MQTT state and HA entities are published automatically by the add-on (read-only)", "尚未連線": "Not connected", "MQTT 伺服器 啟用狀態": "MQTT server enabled state", "TCP 伺服器 啟用狀態": "TCP server enabled state", "UDP 伺服器 啟用狀態": "UDP server enabled state", "MQTT 客戶端 主機": "MQTT client host", "MQTT 客戶端 端口": "MQTT client port", "MQTT 客戶端 Client ID": "MQTT client Client ID", "MQTT 伺服器 端口": "MQTT server port", "TCP 伺服器 端口": "TCP server port", "UDP 伺服器 端口": "UDP server port", "ET2200 狀態": "ET2200 status", "自動": "Auto", "全域已停用": "Globally disabled"};
+const I18N_EN = {"總覽": "Overview", "RS485 裝置": "RS485 devices", "網路介面": "Network", "串口": "UART", "網路連線": "Sockets", "IO 邏輯": "IO logic", "系統": "System", "調適": "Commissioning", "測試 / 即時資料": "Test / live data", "設定": "Settings", "清除": "Clear", "已啟用寄存器 → 實體": "Enabled registers → entities", "已接收 RTU 幀": "RTU frames received", "成功解碼次數": "Successful decodes", "IOTRouter ET2200 閘道": "IOTRouter ET2200 gateway", "狀態": "Status", "載入中…": "Loading…", "ET2200 串口心跳（RS485 採集指令）": "ET2200 serial heartbeat (RS485 poll commands)", "ET2200 網路連線（Socket 出口）": "ET2200 sockets", "最近收到的原始幀": "Recent raw frames", "展開 ▾": "Expand ▾", "收摺 ▴": "Collapse ▴", "尚無資料": "No data yet", "＋ 新增 RS485 裝置": "+ Add RS485 device", "RS485 裝置調適（Modbus RTU 指令）": "RS485 commissioning (Modbus RTU command)", "送出": "Send", "送出與回報視窗（只會顯示送出後收到的資料）": "Send / response window (only data received after sending)", "尚未送出": "Not sent yet", "本機裝置定義：修改站號": "Local device definition: change slave ID", "裝置": "Device", "新站號 (1–247)": "New slave ID (1–247)", "更新本機裝置站號": "Update local slave ID", "波特率": "Baud rate", "資料位": "Data bits", "停止位": "Stop bits", "校驗": "Parity", "無校驗": "None", "奇校驗": "Odd", "偶校驗": "Even", "分幀間隔 (ms)": "Inter-frame gap (ms)", "儲存 ET2200 串口參數": "Save ET2200 UART settings", "即時數值": "Live values", "RTU 幀測試（HTTP ingest）": "RTU frame test (HTTP ingest)", "解碼此幀": "Decode this frame", "尚未測試": "Not tested yet", "最近幀記錄": "Recent frames", "Discovery 設定": "Discovery settings", "儲存設定": "Save settings", "內建 TCP / UDP 接收（選用）": "Built-in TCP / UDP receivers (optional)", "啟用 TCP 接收": "Enable TCP receiver", "啟用 UDP 接收": "Enable UDP receiver", "TCP 端口": "TCP port", "UDP 端口": "UDP port", "說明": "Notes", "MQTT 用戶端設定": "MQTT client settings", "重新讀取": "Reload", "啟用 MQTT 用戶端": "Enable MQTT client", "否（停用）": "No (disabled)", "是": "Yes", "否": "No", "Broker 主機": "Broker host", "Broker 埠": "Broker port", "用戶名": "Username", "儲存 MQTT 設定": "Save MQTT settings", "網路介面（ET2200 原始設定）": "Network (ET2200 raw settings)", "基礎": "Base", "乙太網": "Ethernet", "串口設定（ET2200 原始設定）": "UART settings (ET2200 raw settings)", "心跳（採集指令）": "Heartbeat (poll commands)", "IO 設定（ET2200 原始設定）": "IO settings (ET2200 raw settings)", "網路連線 / Socket 出口（ET2200 原始設定）": "Sockets (ET2200 raw settings)", "IO 邏輯（8 組）": "IO logic (8 rules)", "系統資訊": "System info", "固件更新": "Firmware update", "上傳並更新": "Upload & update", "尚未上傳": "Not uploaded", "設備密碼": "Device password", "變更密碼": "Change password", "系統命令": "System commands", "重啟 ET2200": "Reboot ET2200", "重啟 add-on": "Restart add-on", "恢復出廠設定": "Factory reset", "已連線": "Connected", "未連線": "Disconnected", "已啟用": "Enabled", "未啟用": "Not enabled", "正常": "OK", "無法連線": "Unreachable", "啟用中": "Enabled", "停用": "Disabled", "編輯 / 寄存器": "Edit / registers", "重新產生實體": "Regenerate entities", "刪除": "Delete", "最新寄存器資料（自動捲動）": "Latest register data (auto-scroll)", "目標裝置（選取後自動帶入站號）": "Target device (fills slave ID automatically)", "RTU 指令 HEX（站號已帶入）": "RTU command HEX (slave ID prefilled)", "— 自訂（不帶站號）—": "— Custom (no slave ID) —", "輪詢週期（秒）": "Poll interval (s)", "本機輪詢（add-on 主動讀取）": "Local polling (add-on reads registers)", "要輪詢的寄存器 key（逗號分隔；空白＝全部啟用）": "Registers to poll (comma-separated keys; blank = all enabled)", "從站位址 (1–247)": "Slave address (1–247)", "起始暫存器（留空＝自動學習）": "Start register (blank = auto learn)", "製造商": "Manufacturer", "型號": "Model", "名稱": "Name", "啟用": "Enable", "寄存器表": "Register table", "關閉": "Close", "取消": "Cancel", "儲存並產生實體": "Save & create entities", "＋ 新增寄存器": "+ Add register", "最後解碼": "Last decoded", "從站": "Slave", "起始": "Start", "已連線 MQTT": "MQTT connected", "未連線 MQTT": "MQTT offline", "已更新站號": "Slave ID updated", "已送出調適指令": "Commissioning command sent", "尚未收到回報…": "No response received yet…", "已停用（不使用 MQTT，也不自動搜尋）": "Disabled (no MQTT, no auto-discovery)", "本機輪詢（是否啟用、輪詢秒數、要輪詢哪些寄存器）現在改在「RS485 裝置」各自裝置的編輯視窗內設定。": "Local polling (enable, interval, registers) is now configured inside each RS485 device's editor.", "送出中…": "Sending…", "送出失敗：": "Send failed: ", "失敗：": "Failed: ", "錯誤：": "Error: ", "ID（小寫英文 / 數字 / 底線）": "ID (lowercase letters / digits / underscore)", "裝置資訊": "Device information", "寄存器表（每條寄存器 → 一個 HA 感測器實體）": "Register table (each register → one HA sensor entity)", "自訂排列": "Customize layout", "完成排列": "Done arranging", "恢復預設": "Reset to default", "可拖曳區塊，或用箭頭調整總覽區塊的順序；排列會自動記住。": "Drag blocks or use the arrows to reorder the overview; the layout is saved automatically.", "⠿ 拖曳排序": "⠿ Drag to reorder", "↑ 上移": "↑ Up", "↓ 下移": "↓ Down", "最新寄存器資料": "Latest register data", "紀錄設定 ▾": "Record settings ▾", "紀錄設定 ▴": "Record settings ▴", "是否紀錄資料": "Record data", "僅記錄以下 RS485 裝置的資料": "Only record data for these RS485 devices", "已恢復預設排列": "Default layout restored", "儲存紀錄設定失敗: ": "Failed to save record settings: ", "關閉後只停止新增「最近幀記錄」與裝置資料紀錄，仍會持續解碼與發佈狀態。": "When off, new recent frames and device data logs stop being recorded; decoding and state publishing continue.", "目前沒有已設定或已收到的 RS485 裝置": "No configured or received RS485 devices yet", "日誌": "Logs", "系統日誌": "System log", "清除日誌": "Clear log", "重新整理": "Refresh", "預設": "Default", "警告": "Warning", "資訊": "Info", "網路": "Network", "紀錄篩選設定": "Record filter settings", "▾ 篩選 RS485 裝置": "▾ Filter RS485 devices", "▸ 篩選 RS485 裝置": "▸ Filter RS485 devices", "搜索名稱或站號…": "Search by name or slave ID…", "關閉後只停止新增「最近幀記錄」，RS485 裝置的最新寄存器資料仍會持續更新。": "When off, only new recent frame logs stop; the latest register data on RS485 devices continues to update.", "匯出": "Export", "匯入": "Import", "排序": "Sort", "顯示方式": "View", "輪詢篩選": "Poll filter", "超時": "Timeout", "啟用輪詢": "Enable polling", "套用": "Apply", "結果篩選": "Result filter", "全部": "All", "可解析": "Parsed", "無法解析": "Unparsed", "裝置圖片": "Device image", "套用 URL": "Apply URL", "清除圖片": "Clear image", "複製文字": "Copy text", "下載 .json": "Download .json", "選擇檔案…": "Choose file…", "匯出 RS485 本地設定": "Export RS485 local settings", "匯入 RS485 本地設定": "Import RS485 local settings", "匯出 MQTT 本地設定": "Export MQTT local settings", "匯入 MQTT 本地設定": "Import MQTT local settings", "站號": "Slave ID", "ID": "ID", "詳細": "Detailed", "簡易": "Simple", "未啟用輪詢": "Polling off", "保留筆數（30~1000）": "Keep records (30–1000)", "只記錄無法解析的幀": "Record unparsed frames only", "每列格數": "Cards per row", "間隔": "Interval", "拖曳排序": "Drag to reorder", "尚無啟用實體": "No enabled entities", "ET2200 連線正常": "ET2200 online", "MQTT 已連線": "MQTT connected", "連線狀態": "Connection status", "主機": "Host", "型號 / SN": "Model / SN", "韌體版本": "Firmware version", "Modbus 位址": "Modbus address", "WiFi 客戶端": "WiFi client", "串口參數": "Serial parameters", "IO 數量": "IO count", "連線方式": "Connection mode", "手動設定": "Manual settings", "ET2200 資料出口（Socket）": "ET2200 data sockets", "訂閱 topics": "Subscribed topics", "本機輪詢": "Local polling", "TCP 接收": "TCP receiver", "UDP 接收": "UDP receiver", "MQTT 錯誤": "MQTT error", "實體透過 MQTT Discovery 發佈；每條啟用的寄存器產生一個感測器實體。": "Entities are published via MQTT Discovery; each enabled register creates a sensor entity.", "週期(s)": "Period (s)", "採集指令 (HEX)": "Acquisition command (HEX)", "解碼": "Decode", "出口": "Socket", "類型": "Type", "位址": "Address", "埠": "Port", "秒": "s", "↑ 升冪": "↑ Ascending", "↓ 降冪": "↓ Descending", "本機輪詢 啟用": "Local polling: on", "本機輪詢 停用": "Local polling: off", "功能碼": "Function", "型別": "Type", "縮放": "Scale", "單位": "Unit", "在 ET2200 後面可擴充多台 RS485 裝置。每台裝置用「從站位址」識別，寄存器表可自訂位址 / 功能碼 / 資料型別 / 縮放 / 單位 / device_class，儲存後即自動產生 HA 實體。輪詢會依站號順序由上而下逐台送出，收到回覆或超過逾時秒數後才輪詢下一台。": "Multiple RS485 devices can be added behind the ET2200. Each device is identified by its slave address; the register table supports custom address / function code / data type / scale / unit / device_class, and saving immediately creates HA entities. Polling runs sequentially by slave address: it moves to the next device after a reply or a timeout.", "WiFi 熱點 / 客戶端": "WiFi AP / Client", "進階（Ping）": "Advanced (Ping)", "上傳 ET2200 官方韌體檔（只接受": "Upload the official ET2200 firmware file (only ", "，最大 4 MB）。上傳成功後需重啟系統才會套用。": ", max 4 MB). Restart the system after a successful upload to apply it.", "修改 ET2200 Web 登入密碼（6~32 字元）。變更後請同步修改本 add-on 的「配置」選項": "Change the ET2200 Web login password (6–32 characters). After changing it, also update this add-on's Configuration option", "，否則之後無法讀取閘道資訊。": ", otherwise gateway information cannot be read afterwards.", "恢復出廠會清除 ET2200 全部設定（含網路設定），請謹慎操作。": "Factory reset clears all ET2200 settings (including network settings). Proceed with caution.", "MQTT 設定": "MQTT settings", "選擇 MQTT 連線方式，": "Choose the MQTT connection mode; ", "一次只會啟動其中一種": "only one mode runs at a time.", "自動搜尋 Supervisor MQTT": "Auto-discover Supervisor MQTT", "：向 Supervisor 取得 HA Mosquitto broker 的連線資料。": ": get connection details for the HA Mosquitto broker from Supervisor.", "：使用下面自行填寫的 Broker 主機／埠／帳密。": ": use the broker host / port / credentials entered below.", "add-on 以 MQTT client 身分連線，訂閱 ET2200 回報的原始幀，並發佈 Home Assistant Discovery／狀態值。": "The add-on connects as an MQTT client, subscribes to raw frames reported by ET2200, and publishes Home Assistant Discovery / state values.", "MQTT 連線方式": "MQTT connection mode", "密碼（已隱藏；保持 ******** 不變）": "Password (hidden; leave ******** unchanged)", "Client ID（可空白＝自動）": "Client ID (blank = auto)", "訂閱的 ET2200 主題（逗號分隔）": "Subscribed ET2200 topics (comma separated)", "選擇目標裝置後輸入 Modbus RTU 的 HEX 指令即可。送出時系統會檢查 HEX，必要時自動補上站號或 CRC。": "Choose a target device and enter a Modbus RTU HEX command. HEX is validated when sending, and the slave ID or CRC is added automatically when needed.", "指令走 ET2200 的 MQTT sub 主題（與本機輪詢同一條路），不需串口心跳；需要 ET2200 至少有一條已啟用的 MQTT Socket 連線。": "Commands use the ET2200 MQTT sub topic (the same path as local polling) and do not need serial heartbeat; at least one enabled MQTT Socket connection is required.", "目標裝置（可選；未含站號時使用此站號）": "Target device (optional; this slave ID is used when the command has none)", "RTU 指令 HEX": "RTU command HEX", "只更新本 add-on 裡「RS485 裝置」的從站站號（若您已用上面的 Modbus 寫入把感測器站號改掉，也要同步改這裡）。": "Only updates the slave ID of the RS485 device in this add-on. If you changed the sensor slave ID using the Modbus write above, update it here too.", "ET2200 串口參數（波特率 / 資料位 / 停止位 / 校驗）": "ET2200 serial parameters (baud / data bits / stop bits / parity)", "此為 ET2200 的 UART 設定，會影響它與所有 RS485 裝置的通信。": "These are the ET2200 UART settings and affect communication with all RS485 devices.", "輸入 Modbus RTU 回應幀的 HEX（含 CRC）。可用來驗證寄存器解碼，不需要實體裝置。": "Enter the HEX of a Modbus RTU response frame (including CRC). Use it to test register decoding without a physical device.", "時間": "Time", "來源": "Source", "結果": "Result", "Discovery prefix、Node prefix 與接收埠只在這個網頁設定（不再放在 add-on 的 Configuration）。": "Discovery prefix, Node prefix and receiver ports are configured only on this page (no longer in the add-on Configuration).", "Node prefix（實體狀態 topic 前綴）": "Node prefix (entity state topic prefix)", "訂閱的 ET2200 MQTT topic（逗號分隔）": "Subscribed ET2200 MQTT topics (comma separated)", "ET2200 的「網路連線」出口可設為 TCP 或 UDP 並指向本 add-on 的監聽埠，add-on 會直接接收 RS485 幀並解碼；這只是額外的接收路徑，使用 MQTT 用戶端即可，不需開啟。": "ET2200 sockets can be set to TCP or UDP and pointed at this add-on's listening ports; the add-on receives and decodes RS485 frames directly. This is an optional receive path; MQTT is sufficient and you do not need to enable it.", "TCP 未監聽 ・ UDP 未監聽": "TCP not listening · UDP not listening", "• 在「MQTT/TCP」分頁選擇": "• On the MQTT tab choose ", "或": " or ", "；只會啟動其中一種連線。": "; only one connection runs at a time.", "• 每台 RS485 裝置以從站地址比對；起始位址會依序嘗試：裝置起始位址設定 → 心跳學習值 → 最小暫存器位址 → 0，取解出最多值的組合。": "• Each RS485 device is matched by slave address; the start address is tried in order: device start address → heartbeat learned value → lowest register address → 0, choosing the combination that decodes the most values.", "• 支援型別：uint16 / int16 / uint32 / int32 / float32 / float64 / bool；功能碼 01–04。": "• Supported types: uint16 / int16 / uint32 / int32 / float32 / float64 / bool; function codes 01–04.", "• 刪除裝置或寄存器時，會清除對應的 MQTT Discovery 設定，HA 實體亦會移除。": "• Deleting a device or register clears the corresponding MQTT Discovery configuration and removes the HA entity.", "紀錄系統訊息：ET2200、MQTT、網路的連線／斷線事件，以及 add-on 啟動事件。最多保留最近 500 筆。": "System messages: ET2200 / MQTT / network connect and disconnect events, and add-on startup events. The latest 500 entries are kept.", "類別": "Category", "層級": "Level", "訊息": "Message", "編輯排列": "Edit arrangement", "尚未收到資料": "No data yet", "設定已儲存": "Settings saved", "網路已連線": "Network online", "網路已斷線（無法連到外部網路）": "Network offline (cannot reach external network)", "ET2200 連線": "ET2200 connection", "ET2200 連線失敗或斷線時，add-on 會依此間隔自動重新嘗試連線；正常連線時仍維持定期刷新。秒數可用小數。": "When ET2200 is disconnected or fails to connect, the add-on retries at this interval. While connected it keeps the normal refresh period. Decimal seconds are allowed.", "斷線時自動重新連線間隔（秒）": "Auto-reconnect interval while disconnected (s)", "ET2200 無法連線": "ET2200 offline", "全部停用 — ET2200 無法送出 RS485 資料": "All disabled — ET2200 cannot send RS485 data", "無心跳設定": "No heartbeat settings", "無資料": "No data", "連線 ET2200": "Connect ET2200", "ET2200 Web 未連線": "ET2200 Web offline", "ET2200 Web 已連線": "ET2200 Web connected", "TCP 伺服器": "TCP server", "MQTT 伺服器": "MQTT server", "MQTT 客戶端": "MQTT client", "add-on 作為 MQTT 客戶端，連線到 HA MQTT Broker（或自行輸入的 Broker），用來發佈 Home Assistant Discovery 與解碼後的狀態值。": "The add-on acts as an MQTT client to the HA MQTT Broker (or a manually entered broker) and publishes Home Assistant Discovery and decoded state values.", "一次只會啟動一種連線方式": "only one connection mode runs at a time.", "若 ET2200 仍直接連到這個 Broker，也會訂閱其回報的原始幀；改用本頁下方的 MQTT／TCP 伺服器時，資料會先由 add-on 接收再轉發。": "If ET2200 still publishes directly to this broker, the add-on also subscribes to its raw frames. When using the MQTT / TCP servers below, the add-on receives the data first and forwards it.", "讓 ET2200 直接連線到本 add-on 的內建 MQTT 伺服器（add-on 主機：": "Let ET2200 connect directly to the add-on's built-in MQTT server (add-on host: ", "ET2200 的 Socket 類型選": "Set the ET2200 Socket type to ", "，Server 位址填本 add-on 主機 IP，端口填下方監聽端口（預設 18889）；用戶名／密碼依下方設定，兩者空白＝接受任意帳密。": ", enter this add-on host's IP as the Server address, and use the listening port below (default 18889). Username / password follow the settings below; both blank = accept any credentials.", "收到的資料會由 add-on 解碼，並經上方「MQTT 客戶端」發佈為 Home Assistant 狀態。": "Received data is decoded by the add-on and published as Home Assistant state through the MQTT client above.", "啟用 MQTT 伺服器": "Enable MQTT server", "監聽端口": "Listening port", "使用者名稱（空白＝不驗證）": "Username (blank = no auth)", "密碼（空白＝不驗證）": "Password (blank = no auth)", "HA add-on 預設已將主機 18889 對應到容器 18889；若修改監聽埠，請自行在 add-on 網路設定調整埠映射。": "The HA add-on maps host port 18889 to container port 18889 by default. If you change the listening port, adjust the add-on network port mapping yourself.", "儲存 MQTT 伺服器": "Save MQTT server", "讓 ET2200 直接以 TCP Socket 連線到本 add-on（add-on 主機：": "Let ET2200 connect directly to this add-on over a TCP socket (add-on host: ", "，Server 位址填本 add-on 主機 IP，端口填下方監聽端口（預設 19000）。": ", enter this add-on host's IP as the Server address, and use the listening port below (default 19000).", "收到的 Modbus RTU 資料會由 add-on 解碼，並經 MQTT 客戶端發佈為 Home Assistant 狀態。": "Received Modbus RTU data is decoded by the add-on and published as Home Assistant state through the MQTT client.", "啟用 TCP 伺服器": "Enable TCP server", "HA add-on 預設已將主機 19000 對應到容器 19000；若修改監聽埠，請自行在 add-on 網路設定調整埠映射。": "The HA add-on maps host port 19000 to container port 19000 by default. If you change the listening port, adjust the add-on network port mapping yourself.", "儲存 TCP 伺服器": "Save TCP server", "內建 UDP 接收（選用）": "Built-in UDP receiver (optional)", "UDP 接收是本 add-on 的額外接收路徑；MQTT 伺服器與 TCP 伺服器已移至": "UDP receiving is an extra receive path for this add-on; the MQTT server and TCP server have moved to the ", "分頁設定，可將 ET2200 直接指向本 add-on。": " tab, where ET2200 can connect directly to this add-on.", "UDP 未監聽": "UDP not listening", "未啟動": "Not started", "ET2200 Web 尚未連線。請按導覽列下方的「ET2200連線」按鈕（或各頁的「重新讀取」按鈕）手動連線。add-on 不會在背景自動連線 ET2200 Web。": "ET2200 Web is not connected. Press \"Connect ET2200\" at the top of the navigation bar (or \"Reload\" on the page) to connect manually. The add-on will not connect to ET2200 Web in the background.", "正在手動連線 ET2200 Web…": "Connecting to ET2200 Web manually…", "ET2200 Web 連線失敗：": "ET2200 Web connection failed: ", "已重新載入顯示狀態": "Display status reloaded", "MQTT 伺服器設定已儲存": "MQTT server settings saved", "TCP 伺服器設定已儲存": "TCP server settings saved", "MQTT 伺服器端口需 1~65535": "MQTT server port must be 1–65535", "TCP 伺服器端口需 1~65535": "TCP server port must be 1–65535", "ET2200連線": "Connect ET2200", "ET2200斷開連線": "Disconnect ET2200", "ET2200 Web 已手動斷開": "ET2200 Web disconnected manually", "手動斷開連線": "Disconnected manually", "ET2200 Web 已斷開連線": "ET2200 Web disconnected", "ET2200 Web 斷開連線失敗：": "Failed to disconnect ET2200 Web: ", "手動連線／斷開 ET2200 Web": "Connect / disconnect ET2200 Web manually", "手動斷開 ET2200 Web": "Disconnect ET2200 Web manually", "手動連線 ET2200 Web": "Connect ET2200 Web manually", "UDP 接收（選用）": "UDP receiver (optional)", "UDP 接收是本 add-on 的額外接收路徑。ET2200 的 Socket 類型選": "UDP receiving is an extra receive path for this add-on. Set the ET2200 Socket type to ", "，Server 位址填本 add-on 主機 IP，端口填下方監聽端口（預設 19001）。": ", enter this add-on host's IP as the Server address, and use the listening port below (default 19001).", "儲存 UDP 接收": "Save UDP receiver", "UDP 接收設定已儲存": "UDP receiver settings saved", "UDP 端口需 1~65535": "UDP port must be 1–65535", "Discovery prefix 與 Node prefix 只在這個網頁設定（不再放在 add-on 的 Configuration）。": "Discovery prefix and Node prefix are configured only on this page (no longer in the add-on Configuration).", "Discovery prefix 與 Node prefix 會實際套用到 MQTT Discovery／狀態 topic。「訂閱的 ET2200 MQTT topic」只在 ET2200 直接發佈到 HA Broker 時使用；使用內建 MQTT 伺服器時由伺服器接收，不受此欄影響。": "Discovery prefix and Node prefix apply to MQTT Discovery and state topics. The subscribed ET2200 MQTT topics are only used when ET2200 publishes directly to the HA broker; with the built-in MQTT server, frames are received there and this field does not affect them.", "內建裝置": "Built-in device", "無法刪除": "Non-deletable", "由 add-on 自動發佈 MQTT 狀態與 HA 實體（唯讀）": "MQTT state and HA entities are published automatically by the add-on (read-only)", "尚未連線": "Not connected", "MQTT 伺服器 啟用狀態": "MQTT server enabled state", "TCP 伺服器 啟用狀態": "TCP server enabled state", "UDP 伺服器 啟用狀態": "UDP server enabled state", "MQTT 客戶端 主機": "MQTT client host", "MQTT 客戶端 端口": "MQTT client port", "MQTT 客戶端 Client ID": "MQTT client Client ID", "MQTT 伺服器 端口": "MQTT server port", "TCP 伺服器 端口": "TCP server port", "UDP 伺服器 端口": "UDP server port", "ET2200 狀態": "ET2200 status", "自動": "Auto", "全域已停用": "Globally disabled", "UDP 伺服器": "UDP server", "手動": "Manual", "修改名稱": "Rename", "在 ET2200 後面可擴充多台 RS485 裝置。每台裝置用「從站位址」識別，寄存器表可自訂位址 / 功能碼 / 資料型別 / 縮放 / 單位 / device_class，儲存後即自動產生 HA 實體。輪詢會依站號順序由上而下逐台送出，收到回覆或超過逾時秒數後才輪詢下一台。上方滑動開關可啟用／停用全域輪詢；各裝置卡片上的滑動開關可單獨啟用或停用該裝置的輪詢。": "Up to several RS485 devices can be attached behind the ET2200. Each device is identified by its slave address; the register table supports custom address / function code / data type / scale / unit / device_class, and enabled registers become HA entities automatically. Polling proceeds from top to bottom by slave ID, waiting for a reply or timeout before the next device. The top slider enables or disables global polling; each device card has its own slider to enable or disable polling for that device.", "以「MQTT 連線方式」滑動開關選擇：": "Choose with the MQTT connection mode slider: ", "關＝自動搜尋 Supervisor MQTT": "OFF = auto-discover Supervisor MQTT", "（向 Supervisor 取得 HA Mosquitto broker 的連線資料）；": " (get connection details for the HA Mosquitto broker from Supervisor); ", "開＝手動設定": "ON = manual settings", "（使用下方自行填寫的 Broker 主機／埠／帳密）。一次只會啟動一種連線方式。": " (use the Broker host / port / credentials below). Only one connection mode is active at a time.", "若 ET2200 仍直接連到這個 Broker，也會訂閱其回報的原始幀；建議改用本頁下方的 MQTT／TCP／UDP 伺服器，由 add-on 接收、解碼後再轉發。": "If ET2200 still publishes directly to this Broker, the add-on also subscribes to its raw frames. Using the MQTT / TCP / UDP servers below is recommended: the add-on receives and decodes the data, then forwards it.", "訂閱的 ET2200 主題（僅 ET2200 直接連 Broker 時使用；逗號分隔）": "Subscribed ET2200 topics (only when ET2200 connects directly to the broker; comma separated)", "讓 ET2200 以 TCP Socket 將 Modbus RTU 資料直接送到本 add-on。add-on 接收後會解碼，並透過「MQTT 客戶端」發佈 Home Assistant 狀態。": "Let ET2200 send Modbus RTU data directly to this add-on over a TCP socket. The add-on decodes the data and publishes Home Assistant state through the MQTT client.", "ET2200 設定：網路連線 → Socket 類型選": "ET2200 setup: Network → Socket → choose type ", "，Server 位址填本 add-on 主機（": "; set Server address to this add-on host (", "），端口填下方監聽端口（預設 19000）。": "), and set port to the listening port below (default 19000).", "HA add-on 預設映射：主機 19000/tcp → 容器 19000/tcp。若修改監聽埠，請同時調整 add-on 網路設定中的埠映射。": "Default HA add-on mapping: host 19000/tcp → container 19000/tcp. If you change the listening port, also update the port mapping in the add-on network settings.", "讓 ET2200 以 UDP 將 Modbus RTU 資料直接送到本 add-on。add-on 接收後會解碼，並透過「MQTT 客戶端」發佈 Home Assistant 狀態；適合低延遲、不需 TCP 連線的應用。": "Let ET2200 send Modbus RTU data directly to this add-on over UDP. The add-on decodes the data and publishes Home Assistant state through the MQTT client; suitable for low-latency use without a TCP connection.", "），端口填下方監聽端口（預設 19001）。": "), and set port to the listening port below (default 19001).", "啟用 UDP 伺服器": "Enable UDP server", "HA add-on 預設映射：主機 19001/udp → 容器 19001/udp。若修改監聽埠，請同時調整 add-on 網路設定中的埠映射。": "Default HA add-on mapping: host 19001/udp → container 19001/udp. If you change the listening port, also update the port mapping in the add-on network settings.", "儲存 UDP 伺服器": "Save UDP server", "紀錄系統事件（ET2200、MQTT、網路、Add-on 與控制命令）。可選擇紀錄等級，並依類別與層級篩選；最多保留最近 500 筆。": "Record system events (ET2200, MQTT, network, Add-on and control commands). Choose a record level and filter by category and level; the latest 500 entries are kept.", "紀錄等級": "Record level", "沒有符合篩選條件的日誌": "No log entries match the filters", "沒有符合篩選條件的日誌。": "No log entries match the filters.", "RS485 裝置的寄存器與 ET2200 Add-on 都會透過 MQTT Discovery 發佈；每條啟用的寄存器建立一個感測器實體。": "RS485 registers and the ET2200 Add-on are published through MQTT Discovery; each enabled register creates a sensor entity.", "選擇目標裝置後輸入 Modbus RTU 的 HEX 指令即可。送出時系統會檢查 HEX，必要時自動補上站號或 CRC。指令會經 add-on 的 MQTT 連線送至目標裝置；請確認 ET2200 已連上本 add-on 的 MQTT 伺服器（或所設定的 MQTT Broker）。": "Select a target device and enter a Modbus RTU HEX command. The add-on checks the HEX and adds the slave ID or CRC if needed. Commands are sent through the add-on MQTT connection; make sure ET2200 is connected to this add-on's MQTT server (or to the configured MQTT broker).", "只更新本 add-on 中的裝置站號，不會寫入實體裝置；若已用 Modbus 指令變更感測器站號，請同步在此修改。": "Updates the device slave address in this add-on only; it does not write to the physical device. If you changed the sensor slave address with a Modbus command, update it here as well.", "讓 ET2200 以 MQTT 直接連線到本 add-on 的內建 MQTT 伺服器（add-on 主機：": "Let ET2200 connect directly to this add-on's built-in MQTT server via MQTT (add-on host: ", "）。add-on 接收原始資料後會解碼，並透過上方「MQTT 客戶端」發佈 Home Assistant 狀態。": "). The add-on decodes the received raw data and publishes Home Assistant state through the MQTT client above.", "，Server 位址填本 add-on 主機，端口填下方監聽端口（預設 18889）；使用者名稱／密碼留空＝不驗證，若下方有設定則 ET2200 需填相同帳密。": "; set Server address to this add-on host and port to the listening port below (default 18889). Leave username/password blank for no authentication; if set below, ET2200 must use the same credentials.", "HA add-on 預設映射：主機 18889/tcp → 容器 18889/tcp。若修改監聽埠，請同時調整 add-on 網路設定中的埠映射。": "Default HA add-on mapping: host 18889/tcp → container 18889/tcp. If you change the listening port, also update the port mapping in the add-on network settings."};
 const ZHCN_CHARS = {"斷": "断", "優": "优", "驗": "验", "較": "较", "線": "线", "設": "设", "刪": "删", "隱": "隐", "號": "号", "載": "载", "範": "范", "沒": "没", "轉": "转", "礎": "础", "採": "采", "個": "个", "負": "负", "帳": "帐", "題": "题", "點": "点", "階": "阶", "週": "周", "兩": "两", "結": "结", "並": "并", "適": "适", "韌": "韧", "試": "试", "見": "见", "狀": "状", "複": "复", "錯": "错", "額": "额", "際": "际", "輸": "输", "顯": "显", "間": "间", "項": "项", "內": "内", "則": "则", "尋": "寻", "隨": "随", "讀": "读", "冊": "册", "補": "补", "態": "态", "製": "制", "長": "长", "網": "网", "輪": "轮", "處": "处", "進": "进", "謹": "谨", "靜": "静", "識": "识", "遠": "远", "預": "预", "規": "规", "標": "标", "頁": "页", "嘗": "尝", "綴": "缀", "換": "换", "覽": "览", "欄": "栏", "動": "动", "機": "机", "說": "说", "關": "关", "記": "记", "證": "证", "現": "现", "來": "来", "佈": "布", "電": "电", "於": "于", "檔": "档", "議": "议", "摺": "折", "時": "时", "無": "无", "須": "须", "選": "选", "備": "备", "語": "语", "詢": "询", "裡": "里", "縮": "缩", "與": "与", "對": "对", "學": "学", "溫": "温", "擴": "扩", "會": "会", "產": "产", "組": "组", "廠": "厂", "單": "单", "響": "响", "應": "应", "暫": "暂", "圍": "围", "誤": "误", "裝": "装", "啟": "启", "傳": "传", "義": "义", "錄": "录", "報": "报", "體": "体", "測": "测", "聽": "听", "實": "实", "嗎": "吗", "圓": "圆", "請": "请", "變": "变", "寫": "写", "戶": "户", "過": "过", "輯": "辑", "數": "数", "幀": "帧", "攜": "携", "條": "条", "擬": "拟", "後": "后", "協": "协", "資": "资", "為": "为", "雙": "双", "連": "连", "徑": "径", "檢": "检", "發": "发", "總": "总", "編": "编", "捲": "卷", "憶": "忆", "訊": "讯", "這": "这", "統": "统", "熱": "热", "視": "视", "儲": "储", "閘": "闸", "級": "级", "開": "开", "敗": "败", "訂": "订", "閱": "阅", "擇": "择", "習": "习", "將": "将", "閾": "阈", "監": "监", "確": "确", "參": "参", "帶": "带", "復": "复", "邏": "逻", "離": "离", "稱": "称", "類": "类", "註": "注", "從": "从", "調": "调", "碼": "码", "閉": "闭", "別": "别"};
 
 let UI_LANG = "zh-TW";
@@ -629,6 +630,10 @@ function translateEnglish(key) {
   if ((m = key.match(/^ET2200 Web 斷開連線失敗：(.*)$/))) return "Failed to disconnect ET2200 Web: " + m[1];
   if ((m = key.match(/^ET2200 Web 連線失敗：(.*)$/))) return "ET2200 Web connection failed: " + m[1];
   if ((m = key.match(/^UDP 監聽 (\d+)$/))) return "UDP listening " + m[1];
+  if ((m = key.match(/^顯示 (\d+) \/ (\d+) 筆$/))) return "Showing " + m[1] + " / " + m[2] + " entries";
+  if ((m = key.match(/^MQTT 控制：(.*)$/))) return "MQTT control: " + m[1];
+  if ((m = key.match(/^已更新裝置名稱$/))) return "Device name updated";
+  if ((m = key.match(/^裝置名稱不可空白$/))) return "Device name cannot be empty";
   return null;
 }
 function applyLanguage() {
@@ -809,9 +814,10 @@ function saveDevicePrefs() {
   } catch (e) {}
 }
 function syncDeviceToolbar() {
-  const sm = $("dev-sort-mode"), vm = $("dev-view-mode"), pf = $("dev-poll-filter"), sd = $("dev-sort-dir"), gc = $("dev-grid-cols"), gcw = $("dev-grid-cols-wrap");
+  const sm = $("dev-sort-mode"), vt = $("dev-view-toggle"), vl = $("dev-view-label"), pf = $("dev-poll-filter"), sd = $("dev-sort-dir"), gc = $("dev-grid-cols"), gcw = $("dev-grid-cols-wrap");
   if (sm) sm.value = DEVICE_SORT_MODE;
-  if (vm) vm.value = DEVICE_VIEW_MODE;
+  if (vt) vt.checked = DEVICE_VIEW_MODE === "simple";
+  if (vl) vl.textContent = DEVICE_VIEW_MODE === "simple" ? "簡易" : "詳細";
   if (pf) pf.value = DEVICE_POLL_FILTER;
   if (gc) gc.value = String(DEVICE_GRID_COLS);
   if (gcw) gcw.style.display = DEVICE_VIEW_MODE === "simple" ? "" : "none";
@@ -825,7 +831,7 @@ function toggleDeviceEdit() {
   DEVICE_ORDER_EDIT = !DEVICE_ORDER_EDIT; cleanupDeviceDrag(); syncDeviceToolbar(); renderDeviceList();
 }
 function toggleDevSortDir() { DEVICE_SORT_DIR = DEVICE_SORT_DIR === "asc" ? "desc" : "asc"; saveDevicePrefs(); syncDeviceToolbar(); renderDeviceList(); }
-function onDevViewModeChange() { DEVICE_VIEW_MODE = $("dev-view-mode").value; saveDevicePrefs(); syncDeviceToolbar(); renderDeviceList(); }
+function onDevViewModeChange() { DEVICE_VIEW_MODE = $("dev-view-toggle").checked ? "simple" : "detailed"; saveDevicePrefs(); syncDeviceToolbar(); renderDeviceList(); }
 function onDevGridColsChange() { const n = Number($("dev-grid-cols").value); if ([2,3,4].includes(n)) { DEVICE_GRID_COLS = n; saveDevicePrefs(); syncDeviceToolbar(); renderDeviceList(); } }
 function onDevPollFilterChange() { DEVICE_POLL_FILTER = $("dev-poll-filter").value; saveDevicePrefs(); renderDeviceList(); }
 function getManualOrderIds() {
@@ -905,11 +911,13 @@ function simpleEntitiesHtml(d, last) {
 }
 function renderBuiltinDeviceCard(s) {
   const box = $("builtin-device-card"); if (!box) return;
-  const av = (s && s.addon_values) || {};
+  const av = (s && s.addon_values) || {}, st = (s && s.settings) || {};
+  const name = st.addon_device_name || av.addon_device_name || "ET2200 Add-on";
   const items = [
     ["ET2200 狀態", (s && s.mqtt && s.mqtt.connected) ? "online" : "offline"],
     ["已接收 RTU 幀", av.rtu_frames_total ?? 0],
     ["成功解碼次數", av.decoded_frames ?? 0],
+    ["MQTT 客戶端", av.mqtt_client_mode === "manual" ? "手動" : "自動"],
     ["MQTT 客戶端 主機", av.mqtt_client_host || "—"],
     ["MQTT 客戶端 端口", av.mqtt_client_port ?? "—"],
     ["MQTT 客戶端 Client ID", av.mqtt_client_client_id || "—"],
@@ -918,9 +926,25 @@ function renderBuiltinDeviceCard(s) {
     ["UDP 伺服器 端口", av.udp_server_port ?? "—"],
     ["TCP 伺服器 啟用狀態", av.tcp_enabled ? "啟用" : "停用"],
     ["UDP 伺服器 啟用狀態", av.udp_enabled ? "啟用" : "停用"],
-    ["MQTT 伺服器 啟用狀態", av.mqtt_server_enabled ? "自動" : "手動"]
+    ["MQTT 伺服器 啟用狀態", av.mqtt_server_enabled ? "啟用" : "停用"]
   ];
-  box.innerHTML = '<div class="card" style="margin-bottom:12px"><div class="row"><h3 style="margin:0">ET2200 Add-on <span class="pill ok">內建裝置</span> <span class="pill">無法刪除</span></h3><div class="spacer"></div><span class="muted small">由 add-on 自動發佈 MQTT 狀態與 HA 實體（唯讀）</span></div><div class="values">' + items.map(([k, v]) => `<div class="value"><b>${esc(fmtVal(v))}</b>${esc(k)}</div>`).join("") + '</div></div>';
+  box.innerHTML = '<div class="card" style="margin-bottom:12px"><div class="row"><h3 style="margin:0">' + esc(name) + ' <span class="pill ok">內建裝置</span> <span class="pill">無法刪除</span></h3><button class="ghost" onclick="renameAddonDevice()">修改名稱</button><div class="spacer"></div><span class="muted small">由 add-on 自動發佈 MQTT 狀態與 HA 實體（唯讀）</span></div><div class="values">' + items.map(([k, v]) => `<div class="value"><b>${esc(fmtVal(v))}</b>${esc(k)}</div>`).join("") + '</div></div>';
+}
+async function renameAddonDevice() {
+  const cur = (STATUS && STATUS.settings && STATUS.settings.addon_device_name) || "ET2200 Add-on";
+  const v = prompt("請輸入新的 add-on 裝置名稱：", cur); if (v === null) return;
+  const name = v.trim(); if (!name) { toast("裝置名稱不可空白", true); return; }
+  try { await api("api/settings", {method: "POST", body: JSON.stringify({addon_device_name: name})}); toast("已更新裝置名稱"); await loadAll(); }
+  catch (e) { toast("更新裝置名稱失敗：" + e.message, true); }
+}
+function devicePollToggle(d) {
+  return `<label class="switch" title="啟用或停用此裝置的本機輪詢" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()"><input type="checkbox" ${d.local_poll === false ? "" : "checked"} onchange="toggleDevicePoll('${esc(d.id)}', this.checked)"><span class="slider"></span><span class="switch-label">啟用輪詢</span></label>`;
+}
+async function toggleDevicePoll(id, checked) {
+  const d = (DEVICES || []).find(x => x.id === id); if (!d) return;
+  const copy = JSON.parse(JSON.stringify(d)); copy.local_poll = !!checked;
+  try { await api("api/devices/" + encodeURIComponent(id), {method: "PUT", body: JSON.stringify(copy)}); toast((checked ? "已啟用" : "已停用") + "裝置 " + id + " 的輪詢"); await loadAll(); }
+  catch (e) { toast("更新輪詢失敗：" + e.message, true); await loadAll(); }
 }
 function renderDeviceList() {
   const box = $("device-list"); if (!box) return;
@@ -931,7 +955,7 @@ function renderDeviceList() {
   if (DEVICE_VIEW_MODE === "simple") {
     box.innerHTML = `<div class="simple-device-grid" style="--cols:${DEVICE_GRID_COLS}">` + list.map(d => {
       const img = d.image ? `<img class="simple-device-img" src="${esc(d.image)}" alt="${esc(d.name || d.id)}">` : `<div class="simple-device-img simple-placeholder">${esc(d.name || d.id)}</div>`;
-      return `<div class="device simple-device" data-device-id="${esc(d.id)}" draggable="${DEVICE_ORDER_EDIT && DEVICE_SORT_MODE === "manual"}">${img}<div class="simple-device-name">${esc(d.name || d.id)}</div><div class="simple-device-entities">${simpleEntitiesHtml(d, lv[d.id])}</div></div>`;
+      return `<div class="device simple-device" data-device-id="${esc(d.id)}" draggable="${DEVICE_ORDER_EDIT && DEVICE_SORT_MODE === "manual"}">${img}<div class="simple-device-name">${esc(d.name || d.id)}</div><div class="simple-device-poll" style="text-align:center;margin-top:4px">${devicePollToggle(d)}</div><div class="simple-device-entities">${simpleEntitiesHtml(d, lv[d.id])}</div></div>`;
     }).join("") + `</div>`;
     return;
   }
@@ -945,7 +969,7 @@ function renderDeviceList() {
     const thumb = d.image ? `<div class="device-thumb"><img src="${esc(d.image)}" alt="${esc(d.name || d.id)}"></div>` : "";
     const dragHandle = (DEVICE_ORDER_EDIT && DEVICE_SORT_MODE === "manual") ? '<div class="device-drag-handle" title="拖曳排序">⠿ 拖曳排序</div>' : "";
     return `<div class="device" data-device-id="${esc(d.id)}" draggable="${DEVICE_ORDER_EDIT && DEVICE_SORT_MODE === "manual"}">${dragHandle}<div class="device-flex"><div class="device-main">
-      <div class="row">${thumb}<h3>${esc(d.name)} <span class="pill ${d.enabled === false ? "bad" : "ok"}">${d.enabled === false ? "停用" : "啟用中"}</span> <span class="pill ${d.local_poll === false ? "bad" : "ok"}">本機輪詢 ${d.local_poll === false ? "停用" : "啟用"}</span></h3><div class="spacer"></div>
+      <div class="row">${thumb}<h3>${esc(d.name)} <span class="pill ${d.enabled === false ? "bad" : "ok"}">${d.enabled === false ? "停用" : "啟用中"}</span></h3>${devicePollToggle(d)}<div class="spacer"></div>
         <span class="muted small">ID: <span class="mono">${esc(d.id)}</span> ・ 從站 ${esc(d.slave_id)} ・ 起始 ${esc(d.start_address)}</span></div>
       <div class="muted small">${esc(d.manufacturer || "")} ${esc(d.model || "")}</div>
       <div class="values">${vhtml}</div>
@@ -1027,7 +1051,7 @@ function renderStatus() {
     ["本機輪詢", poll.enabled ? ('<span class="pill ok">啟用</span> ' + esc(poll.count) + ' 台順序輪詢・間隔 ' + esc(poll.interval ?? 10) + ' 秒・超時 ' + esc(poll.timeout ?? 3) + ' 秒・已送出 ' + esc(((poll.stats || {}).sent) || 0) + ' 次') : (poll.global_enabled === false ? '全域已停用' : '未啟用')],
     ["TCP 伺服器", tcpTxt],
     ["MQTT 伺服器", mqttSrvTxt],
-    ["UDP 接收", udpTxt],
+    ["UDP 伺服器", udpTxt],
     ["Discovery prefix", esc((s.settings || {}).discovery_prefix || "")],
     ["Node prefix", esc((s.settings || {}).node_prefix || "")],
     ["MQTT 錯誤", esc(mq.last_error || "—")],
@@ -1036,6 +1060,7 @@ function renderStatus() {
   fillServerForms();
   renderBuiltinDeviceCard(s);
   const stP = s.settings || {};
+  if ($("log-record-level")) $("log-record-level").value = stP.log_record_level || "all";
   if (!window._pollDirty) {
     const pe = $("poll-enabled"), pt = $("poll-timeout"), pi = $("poll-interval");
     if (pe) pe.checked = stP.poll_enabled !== false;
@@ -1043,17 +1068,7 @@ function renderStatus() {
     if (pi) pi.value = stP.poll_interval ?? 10;
   }
   const frf = $("frame-result-filter"); if (frf) frf.value = FRAME_RESULT_FILTER;
-  const hb = et.heartbeat || [];
-  $("hb-box").innerHTML = hb.length ? `<table><thead><tr><th>#</th><th>啟用</th><th>週期(s)</th><th>採集指令 (HEX)</th><th>解碼</th></tr></thead><tbody>` + hb.map((e, i) => {
-    let desc = ""; try { const p = parseReq(e.pkg); if (p) desc = `從站 ${p.slave} ・ 功能碼 ${String(p.function).padStart(2,"0")}H ・ 起始 ${p.start} ・ 數量 ${p.count}`; } catch (x) {}
-    return `<tr><td>${i}</td><td>${e.enable ? "✓" : "✗"}</td><td>${esc(e.cyc)}</td><td class="mono">${esc(e.pkg || "")}</td><td>${esc(desc)}</td></tr>`;
-  }).join("") + "</tbody></table>" : '<span class="muted">無心跳設定</span>';
-
-  const socks = et.sockets || [];
-  $("sock-box").innerHTML = socks.length ? `<table><thead><tr><th>出口</th><th>類型</th><th>狀態</th><th>位址</th><th>埠</th></tr></thead><tbody>` + socks.map(x => `<tr><td>${x.index}</td><td>${["停用","TCP","UDP","MQTT"][x.type] !== undefined ? ["停用","TCP","UDP","MQTT"][x.type] : x.type}</td><td>${x.status ? '<span class="pill ok">已連線</span>' : '<span class="pill bad">未連線</span>'}</td><td>${esc(x.addr)}</td><td>${esc(x.port)}</td></tr>`).join("") + "</tbody></table>" : '<span class="muted">無資料</span>';
-
   const f = s.frames || [];
-  $("frames-box").innerHTML = frameTableHtml(f.slice(0, 25));
   $("frames-box2").innerHTML = frameTableHtml(filterFrames(f));
 
   updateDebugOutput();
@@ -1228,8 +1243,17 @@ let SYS_LOGS = [];
 function tsFull(sec) { if (!sec) return "—"; const d = new Date(sec * 1000); return d.toLocaleString("zh-TW", {hour12:false}); }
 function renderLogs() {
   const box = $("logs-box"); if (!box) return;
-  const cats = {system:"系統", et2200:"ET2200", mqtt:"MQTT", network:"網路"};
-  box.innerHTML = SYS_LOGS.length ? `<table><thead><tr><th>時間</th><th>類別</th><th>層級</th><th>訊息</th></tr></thead><tbody>` + SYS_LOGS.map(l => `<tr><td class="mono" style="white-space:nowrap">${esc(tsFull(l.ts))}</td><td><span class="pill log-cat-${esc(l.category || "system")}">${esc(cats[l.category] || l.category || "")}</span></td><td>${l.level === "warn" || l.level === "error" ? '<span class="pill bad">警告</span>' : '<span class="pill ok">資訊</span>'}</td><td class="log-msg">${esc(l.message || "")}</td></tr>`).join("") + "</tbody></table>" : '<span class="muted">尚無系統日誌</span>';
+  const cats = {system:"系統", et2200:"ET2200", mqtt:"MQTT", network:"網路", addon:"Add-on"};
+  const fc = $("log-filter-cat") ? $("log-filter-cat").value : "all";
+  const fl = $("log-filter-level") ? $("log-filter-level").value : "all";
+  const filtered = SYS_LOGS.filter(l => (fc === "all" || (l.category || "system") === fc) && (fl === "all" || (l.level || "info") === fl));
+  if ($("log-count")) $("log-count").textContent = "顯示 " + filtered.length + " / " + SYS_LOGS.length + " 筆";
+  box.innerHTML = filtered.length ? `<table><thead><tr><th>時間</th><th>類別</th><th>層級</th><th>訊息</th></tr></thead><tbody>` + filtered.map(l => `<tr><td class="mono" style="white-space:nowrap">${esc(tsFull(l.ts))}</td><td><span class="pill log-cat-${esc(l.category || "system")}">${esc(cats[l.category] || l.category || "")}</span></td><td>${l.level === "warn" || l.level === "error" ? '<span class="pill bad">' + (l.level === "error" ? '錯誤' : '警告') + '</span>' : '<span class="pill ok">資訊</span>'}</td><td class="log-msg">${esc(l.message || "")}</td></tr>`).join("") + "</tbody></table>" : ('<span class="muted">' + (SYS_LOGS.length ? '沒有符合篩選條件的日誌' : '尚無系統日誌') + '</span>');
+}
+async function saveLogRecordLevel() {
+  const v = $("log-record-level").value;
+  try { await api("api/settings", {method: "POST", body: JSON.stringify({log_record_level: v})}); toast(v === "off" ? "已關閉日誌紀錄" : (v === "error" ? "日誌只紀錄錯誤" : "日誌紀錄全部事件")); await loadAll(); await loadLogs(); }
+  catch (e) { toast("設定日誌等級失敗：" + e.message, true); }
 }
 async function loadLogs() {
   try { const j = await api("api/logs"); SYS_LOGS = j.logs || []; renderLogs(); }
@@ -1445,7 +1469,7 @@ let CFG = null, CFG_TS = 0, NET_SUB = "base", UART_SUB = "base", IO_SUB = "di", 
 let CFG_DEFAULTS = [];
 
 function showEtWebOffline() {
-  const html = '<div class="help">ET2200 Web 尚未連線。請按最上方導覽列的「連線 ET2200」按鈕（或各頁的「重新讀取」按鈕）手動連線。add-on 不會在背景自動連線 ET2200 Web。</div>';
+  const html = '<div class="help">ET2200 Web 尚未連線。請按導覽列下方的「ET2200連線」按鈕（或各頁的「重新讀取」按鈕）手動連線。add-on 不會在背景自動連線 ET2200 Web。</div>';
   for (const id of ["net-pane", "uart-pane", "io-pane", "sock-pane", "logic-pane"]) { const el = $(id); if (el) el.innerHTML = html; }
   const si = $("sys-info"); if (si) si.innerHTML = html;
 }
@@ -1838,51 +1862,52 @@ async function etCmd(n) {
 
 
 function mqModeChanged() {
-  const manual = $("mq-mode").value === "manual";
+  const manual = $("mq-mode").checked;
   for (const id of ["mq-host", "mq-port", "mq-user", "mq-pass", "mq-cid"]) $(id).disabled = !manual;
+  const lbl = $("mq-mode-label"); if (lbl) lbl.textContent = manual ? "手動" : "自動";
 }
 function fillServerForms(force) {
   if (!STATUS || (window._serverDirty && !force)) return;
   const st = STATUS.settings || {}, rx = STATUS.receivers || {}, ms = rx.mqtt || {}, ts = rx.tcp || {}, udp = rx.udp || {};
   const host = location.hostname || "add-on IP";
-  if ($("ms-host")) $("ms-host").textContent = host; if ($("ts-host")) $("ts-host").textContent = host;
-  $("ms-enabled").value = st.mqtt_server_enabled === true ? "true" : "false";
+  if ($("ms-host")) $("ms-host").textContent = host; if ($("ts-host")) $("ts-host").textContent = host; if ($("us-host")) $("us-host").textContent = host;
+  $("ms-enabled").checked = st.mqtt_server_enabled === true;
   $("ms-port").value = st.mqtt_server_port ?? 18889;
   $("ms-user").value = st.mqtt_server_username || "";
   $("ms-pass").value = st.mqtt_server_password || "";
-  $("ts-enabled").value = st.tcp_listen_enabled === true ? "true" : "false";
+  $("ts-enabled").checked = st.tcp_listen_enabled === true;
   $("ts-port").value = st.tcp_listen_port ?? 19000;
-  $("set-udp-en").value = st.udp_listen_enabled === false ? "false" : "true";
+  $("set-udp-en").checked = st.udp_listen_enabled !== false;
   $("set-udp-port").value = st.udp_listen_port ?? 19001;
-  $("set-rx-status").textContent = "UDP " + (udp.running ? "監聽 " + udp.port : "未監聽");
+  $("set-rx-status").textContent = udp.running ? ("監聽 :" + udp.port + " ・ 收到 " + (udp.frames ?? 0) + " 幀") : (udp.enabled ? ("未啟動" + (udp.last_error ? "：" + udp.last_error : "")) : "停用");
   $("ms-status").textContent = ms.running ? ("監聽 :" + ms.port + " ・ 已連線 " + (ms.active ?? 0) + " ・ 累計 " + (ms.connections ?? 0) + " ・ 收到 " + (ms.frames ?? 0) + " 則") : (ms.enabled ? ("未啟動" + (ms.last_error ? "：" + ms.last_error : "")) : "停用");
   $("ts-status").textContent = ts.running ? ("監聽 :" + ts.port + " ・ 已連線 " + (ts.active ?? 0) + " ・ 累計 " + (ts.connections ?? 0) + " ・ 收到 " + (ts.frames ?? 0) + " 幀") : (ts.enabled ? ("未啟動" + (ts.last_error ? "：" + ts.last_error : "")) : "停用");
 }
 async function saveMqttServer() {
   const port = Number($("ms-port").value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) { toast("MQTT 伺服器端口需 1~65535", true); return; }
-  const body = { mqtt_server_enabled: $("ms-enabled").value === "true", mqtt_server_port: port, mqtt_server_username: $("ms-user").value.trim(), mqtt_server_password: $("ms-pass").value };
+  const body = { mqtt_server_enabled: $("ms-enabled").checked, mqtt_server_port: port, mqtt_server_username: $("ms-user").value.trim(), mqtt_server_password: $("ms-pass").value };
   try { await api("api/settings", {method: "POST", body: JSON.stringify(body)}); window._serverDirty = false; toast("MQTT 伺服器設定已儲存"); await loadAll(); fillServerForms(true); }
   catch (e) { toast(e.message, true); }
 }
 async function saveTcpServer() {
   const port = Number($("ts-port").value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) { toast("TCP 伺服器端口需 1~65535", true); return; }
-  const body = { tcp_listen_enabled: $("ts-enabled").value === "true", tcp_listen_port: port };
+  const body = { tcp_listen_enabled: $("ts-enabled").checked, tcp_listen_port: port };
   try { await api("api/settings", {method: "POST", body: JSON.stringify(body)}); window._serverDirty = false; toast("TCP 伺服器設定已儲存"); await loadAll(); fillServerForms(true); }
   catch (e) { toast(e.message, true); }
 }
 async function saveUdpServer() {
   const port = Number($("set-udp-port").value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) { toast("UDP 端口需 1~65535", true); return; }
-  const body = { udp_listen_enabled: $("set-udp-en").value === "true", udp_listen_port: port };
-  try { await api("api/settings", {method: "POST", body: JSON.stringify(body)}); window._serverDirty = false; toast("UDP 接收設定已儲存"); await loadAll(); fillServerForms(true); }
+  const body = { udp_listen_enabled: $("set-udp-en").checked, udp_listen_port: port };
+  try { await api("api/settings", {method: "POST", body: JSON.stringify(body)}); window._serverDirty = false; toast("UDP 伺服器設定已儲存"); await loadAll(); fillServerForms(true); }
   catch (e) { toast(e.message, true); }
 }
 function fillMqttForm(force) {
   if (!STATUS || (window._mqttDirty && !force)) return;
   const st = STATUS.settings || {}, mq = STATUS.mqtt || {};
-  $("mq-mode").value = st.mqtt_mode === "manual" ? "manual" : "auto";
+  $("mq-mode").checked = st.mqtt_mode === "manual";
   $("mq-host").value = st.mqtt_client_host || "";
   $("mq-port").value = (st.mqtt_client_port === undefined ? 1883 : st.mqtt_client_port);
   $("mq-user").value = st.mqtt_client_username || "";
@@ -1897,7 +1922,7 @@ function fillMqttForm(force) {
 async function reloadMqttForm() { await loadAll(); window._mqttDirty = false; fillMqttForm(true); }
 async function saveMqttSettings() {
   const body = {
-    mqtt_mode: $("mq-mode").value, mqtt_client_host: $("mq-host").value.trim(), mqtt_client_port: Number($("mq-port").value),
+    mqtt_mode: $("mq-mode").checked ? "manual" : "auto", mqtt_client_host: $("mq-host").value.trim(), mqtt_client_port: Number($("mq-port").value),
     mqtt_client_username: $("mq-user").value, mqtt_client_password: $("mq-pass").value,
     mqtt_client_client_id: $("mq-cid").value.trim(), mqtt_topics: $("mq-topics").value,
   };
