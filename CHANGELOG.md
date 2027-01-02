@@ -1,5 +1,11 @@
 ﻿# Changelog
 
+## 2.6.4 — 2027-01-02
+- Action buttons "Connect ET2200", "Refresh" and "Clear" moved to a toolbar directly below the navigation row. The ET2200 button is now state-aware: it shows "ET2200連線" when disconnected and "ET2200斷開連線" when connected; clicking while connected manually disconnects the ET2200 Web session (clears the token and cached snapshot, logs it).
+- Built-in MQTT server default port changed from 1884 to high port 11884; add-on port mapping is now host 11884→container 11884 (TCP 19000 remains). Existing saved old default 1884 is migrated to 11884 on startup.
+- UDP receiver controls moved from Settings to the MQTT/TCP page (with their own Save button and status); Settings now only holds Discovery prefix / Node prefix / MQTT topic. Removed the SHT30 negative-temperature sign-mode note from Settings.
+- Polling now prefers live subscriptions from clients connected to the built-in MQTT server; stale topics from a previous ET2200 Web snapshot are no longer also polled.
+
 ## 2.6.3 — 2027-01-02
 - ET2200 Web is now manually connected from the add-on Web UI (top navigation "Connect ET2200"); all background HTTP login/refresh/retry loops were removed. The old auto-reconnect interval setting was retired to stop disturbing ET2200's short-lived Web session. Configuration tabs show a manual-connect placeholder until connected.
 - Renamed the MQTT page to MQTT/TCP and added two independent built-in listeners:

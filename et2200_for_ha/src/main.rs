@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.6.3";
+const VERSION: &str = "2.6.4";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -256,7 +256,7 @@ fn default_settings() -> Value {
         "mqtt_topics": "ET2200/+/+/pub/#, ET2200/+/+/pub/+",
         "tcp_listen_enabled": false, "tcp_listen_port": 19000,
         "udp_listen_enabled": true, "udp_listen_port": 19001,
-        "mqtt_server_enabled": false, "mqtt_server_port": 1884,
+        "mqtt_server_enabled": false, "mqtt_server_port": 11884,
         "mqtt_server_username": "", "mqtt_server_password": "",
         "frame_record_enabled": true, "frame_record_exclude_slaves": [],
         "frame_log_limit": 120, "frame_record_only_unparsed": false,
@@ -459,6 +459,8 @@ impl App {
                 if !s.as_object().unwrap().contains_key(k) { s[k] = v.clone(); }
             }
             if !matches!(s.get("mqtt_mode").and_then(|v| v.as_str()), Some("auto") | Some("manual")) { s["mqtt_mode"] = json!("auto"); }
+            // v2.6.4 moves the built-in MQTT server default to an unprivileged high port.
+            if jint(s.get("mqtt_server_port")) == Some(1884) { s["mqtt_server_port"] = json!(11884); }
             let d = cfg.entry("devices").or_insert_with(|| json!([]));
             if !d.is_array() { *d = json!([]); }
             if let Some(arr) = d.as_array_mut() {
@@ -556,9 +558,12 @@ impl App {
         delivered
     }
     fn combined_poll_topics(&self, st: &State) -> Vec<String> {
-        let mut out = Self::poll_topics_locked(st);
-        for x in self.local_mqtt_topics() { if !x.is_empty() && !out.contains(&x) { out.push(x); } }
-        out
+        // When an ET2200 is connected to the built-in MQTT server, its live
+        // subscription is authoritative. Do not also publish polls to stale
+        // cached socket topics from the last manual ET2200 Web snapshot.
+        let local = self.local_mqtt_topics();
+        if !local.is_empty() { return local; }
+        Self::poll_topics_locked(st)
     }
     fn poll_publish_bytes(&self, topic: &str, payload: Vec<u8>) -> bool {
         let local = self.local_mqtt_publish(topic, &payload);
@@ -1017,7 +1022,7 @@ impl App {
         let udp_en = jbool(s.get("udp_listen_enabled"), true);
         let udp_port = jint(s.get("udp_listen_port")).unwrap_or(19001) as u16;
         let mqtt_en = jbool(s.get("mqtt_server_enabled"), false);
-        let mqtt_port = jint(s.get("mqtt_server_port")).unwrap_or(1884) as u16;
+        let mqtt_port = jint(s.get("mqtt_server_port")).unwrap_or(11884) as u16;
         self.apply_receivers(tcp_en, tcp_port, udp_en, udp_port, mqtt_en, mqtt_port).await;
     }
 
@@ -1365,6 +1370,18 @@ async fn api_et2200(AxState(app): AxState<AppState>, Query(q): Query<HashMap<Str
     resp(app.state.lock().unwrap().et_cache.clone())
 }
 
+async fn api_et2200_disconnect(AxState(app): AxState<AppState>) -> Response {
+    app.et2200.clear_token();
+    {
+        let mut st = app.state.lock().unwrap();
+        st.et_cache = json!({"ok": false, "manual": true, "error": "手動斷開連線"});
+        st.et_cache_ts = 0.0;
+        st.et_last_ok = Some(false);
+    }
+    app.add_log("et2200", "info", "ET2200 Web 已手動斷開");
+    resp(json!({"ok": true}))
+}
+
 async fn api_et2200_config(AxState(app): AxState<AppState>) -> Response {
     let mut res = app.et2200.full_config().await;
     let defaults = res.get("data").and_then(|d| d.get("groups")).cloned().unwrap_or_else(|| json!([]));
@@ -1620,6 +1637,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/api/meta", get(api_meta))
         .route("/api/frames", get(api_frames))
         .route("/api/et2200", get(api_et2200))
+        .route("/api/et2200/disconnect", post(api_et2200_disconnect))
         .route("/api/et2200/config", get(api_et2200_config))
         .route("/api/et2200/set", post(api_et2200_set))
         .route("/api/et2200/ping", post(api_et2200_ping))
