@@ -1,5 +1,5 @@
 ﻿name: IOTRouter ET2200 for HA
-version: "2.6.4"
+version: "2.6.5"
 slug: et2200_for_ha
 description: >-
   IOTRouter ET2200 閘道管理與 RS485 擴充。自訂 Modbus 寄存器對應，透過 MQTT
@@ -18,12 +18,14 @@ panel_icon: mdi:chip
 panel_title: ET2200
 ports:
   8099/tcp: 18099
-  11884/tcp: 11884
   19000/tcp: 19000
+  19001/udp: 19001
+  18889/tcp: 18889
 ports_description:
-  8099/tcp: ET2200 add-on Web UI (direct port, optional)
-  11884/tcp: Built-in MQTT server for ET2200 (default internal/host port)
+  8099/tcp: ET2200 add-on Web UI (host port 18099)
   19000/tcp: Built-in TCP server for ET2200 (default internal/host port)
+  19001/udp: Built-in UDP server for ET2200 (default internal/host port)
+  18889/tcp: Built-in MQTT server for ET2200 (default internal/host port)
 services:
   - mqtt:want
 hassio_api: true
