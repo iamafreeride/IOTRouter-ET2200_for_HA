@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.6.2";
+const VERSION: &str = "2.6.3";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -811,10 +811,11 @@ impl App {
         // ET2200 with both pub0/pub1 configured can report the same reply twice,
         // interleaved with other replies. Suppress any identical raw frame seen
         // in the last 400 ms, not just an immediately consecutive duplicate.
-        if st.recent_ingest.iter().any(|(lh, lv, t0)| lh == &hexstr && lv == via && t0.elapsed().as_secs_f64() < 0.4) {
+        let dedupe_win = (jf(st.config.get("settings").and_then(|s| s.get("poll_interval"))).unwrap_or(10.0) * 0.8).clamp(0.5, 2.0);
+        if st.recent_ingest.iter().any(|(lh, lv, t0)| lh == &hexstr && lv == via && t0.elapsed().as_secs_f64() < dedupe_win) {
             return json!({"ts": now_ts(), "via": via, "topic": topic, "hex": hexstr, "ok": true, "duplicate": true});
         }
-        st.recent_ingest.retain(|(_, _, t0)| t0.elapsed().as_secs_f64() < 0.6);
+        st.recent_ingest.retain(|(_, _, t0)| t0.elapsed().as_secs_f64() < dedupe_win + 0.1);
         st.recent_ingest.push_back((hexstr.clone(), via.to_string(), Instant::now()));
         while st.recent_ingest.len() > 64 { st.recent_ingest.pop_front(); }
         st.stats.frames_total += 1;
