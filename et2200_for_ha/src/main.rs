@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.5.0";
+const VERSION: &str = "2.6.0";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -82,6 +82,89 @@ fn parse_hex_payload(payload: &[u8]) -> Vec<u8> {
         if let Some(b) = decode_hex(&t) { return b; }
     }
     payload.to_vec()
+}
+
+
+// ---- Minimal built-in MQTT 3.1.1 broker helpers (for ET2200 local server) ----
+fn mqtt_encode_remaining(mut n: usize, out: &mut Vec<u8>) {
+    loop {
+        let mut b = (n % 128) as u8;
+        n /= 128;
+        if n > 0 { b |= 0x80; }
+        out.push(b);
+        if n == 0 { break; }
+    }
+}
+fn mqtt_packet(first: u8, body: &[u8]) -> Vec<u8> {
+    let mut p = vec![first];
+    mqtt_encode_remaining(body.len(), &mut p);
+    p.extend_from_slice(body);
+    p
+}
+fn mqtt_write_str(out: &mut Vec<u8>, s: &str) {
+    out.extend_from_slice(&(s.len() as u16).to_be_bytes());
+    out.extend_from_slice(s.as_bytes());
+}
+fn mqtt_publish_packet(topic: &str, payload: &[u8]) -> Vec<u8> {
+    let mut body = Vec::new();
+    mqtt_write_str(&mut body, topic);
+    body.extend_from_slice(payload);
+    mqtt_packet(0x30, &body)
+}
+fn mqtt_take_packet(buf: &mut Vec<u8>) -> Option<(u8, Vec<u8>)> {
+    if buf.len() < 2 { return None; }
+    let first = buf[0];
+    let mut mult: usize = 1;
+    let mut rem: usize = 0;
+    let mut idx = 1usize;
+    loop {
+        if idx >= buf.len() { return None; }
+        let b = buf[idx];
+        rem += ((b & 0x7F) as usize) * mult;
+        idx += 1;
+        if b & 0x80 == 0 { break; }
+        mult *= 128;
+        if idx > 5 || rem > 4_000_000 { return None; }
+    }
+    let total = idx + rem;
+    if buf.len() < total { return None; }
+    let body = buf[idx..total].to_vec();
+    buf.drain(..total);
+    Some((first, body))
+}
+fn mqtt_read_str(body: &[u8], pos: &mut usize) -> Option<String> {
+    if *pos + 2 > body.len() { return None; }
+    let n = u16::from_be_bytes([body[*pos], body[*pos + 1]]) as usize;
+    *pos += 2;
+    if *pos + n > body.len() { return None; }
+    let s = String::from_utf8_lossy(&body[*pos..*pos + n]).to_string();
+    *pos += n;
+    Some(s)
+}
+fn parse_mqtt_connect(body: &[u8]) -> Option<(String, String, String)> {
+    let mut pos = 0usize;
+    let _proto = mqtt_read_str(body, &mut pos)?;
+    let _level = *body.get(pos)?; pos += 1;
+    let flags = *body.get(pos)?; pos += 1;
+    if pos + 2 > body.len() { return None; }
+    pos += 2;
+    let client_id = mqtt_read_str(body, &mut pos)?;
+    if flags & 0x04 != 0 { let _ = mqtt_read_str(body, &mut pos)?; let _ = mqtt_read_str(body, &mut pos)?; }
+    let mut username = String::new();
+    let mut password = String::new();
+    if flags & 0x80 != 0 { username = mqtt_read_str(body, &mut pos)?; }
+    if flags & 0x40 != 0 { password = mqtt_read_str(body, &mut pos)?; }
+    Some((client_id, username, password))
+}
+fn mqtt_topic_matches(filter: &str, topic: &str) -> bool {
+    let fs: Vec<&str> = filter.split('/').collect();
+    let ts: Vec<&str> = topic.split('/').collect();
+    for i in 0..fs.len() {
+        if fs[i] == "#" { return true; }
+        if i >= ts.len() { return false; }
+        if fs[i] != "+" && fs[i] != ts[i] { return false; }
+    }
+    fs.len() == ts.len()
 }
 
 fn build_discovery(device: &Value, reg: &Value, settings: &Value) -> (String, Value) {
@@ -171,12 +254,13 @@ fn default_settings() -> Value {
         "mqtt_mode": "auto", "mqtt_client_host": "", "mqtt_client_port": 1883,
         "mqtt_client_username": "", "mqtt_client_password": "", "mqtt_client_client_id": "",
         "mqtt_topics": "ET2200/+/+/pub/#, ET2200/+/+/pub/+",
-        "tcp_listen_enabled": true, "tcp_listen_port": 19000,
+        "tcp_listen_enabled": false, "tcp_listen_port": 19000,
         "udp_listen_enabled": true, "udp_listen_port": 19001,
+        "mqtt_server_enabled": false, "mqtt_server_port": 1884,
+        "mqtt_server_username": "", "mqtt_server_password": "",
         "frame_record_enabled": true, "frame_record_exclude_slaves": [],
         "frame_log_limit": 120, "frame_record_only_unparsed": false,
-        "poll_enabled": true, "poll_timeout": 3, "poll_interval": 10,
-        "et_reconnect_interval": 30
+        "poll_enabled": true, "poll_timeout": 3, "poll_interval": 10
     })
 }
 
@@ -213,10 +297,120 @@ struct Stats { frames_total: u64, frames_decoded: u64, frames_invalid: u64, stat
 impl Default for Stats { fn default() -> Self { Self { frames_total: 0, frames_decoded: 0, frames_invalid: 0, states_published: 0, discovery_published: 0 } } }
 
 #[derive(Clone)]
-struct RecvInfo { enabled: bool, port: u16, running: bool, connections: u64, frames: u64, last_error: Option<String> }
-impl Default for RecvInfo { fn default() -> Self { Self { enabled: false, port: 0, running: false, connections: 0, frames: 0, last_error: None } } }
+struct RecvInfo { enabled: bool, port: u16, running: bool, connections: u64, active: u64, frames: u64, last_error: Option<String> }
+impl Default for RecvInfo { fn default() -> Self { Self { enabled: false, port: 0, running: false, connections: 0, active: 0, frames: 0, last_error: None } } }
 #[derive(Default)]
-struct Receivers { tcp: RecvInfo, udp: RecvInfo, tasks: Vec<AbortHandle> }
+struct Receivers { tcp: RecvInfo, udp: RecvInfo, mqtt: RecvInfo, tasks: Vec<AbortHandle> }
+
+struct LocalMqttClient {
+    tx: tokio::sync::mpsc::UnboundedSender<Vec<u8>>,
+    subscriptions: Vec<String>,
+    client_id: String,
+    username: String,
+    remote: String,
+    connected_at: f64,
+}
+#[derive(Default)]
+struct LocalMqttState { next_id: u64, clients: HashMap<u64, LocalMqttClient> }
+
+
+async fn handle_local_mqtt_connection(app: Arc<App>, sock: tokio::net::TcpStream, peer: std::net::SocketAddr) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (mut reader, mut writer) = sock.into_split();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    let writer_task = tokio::spawn(async move {
+        while let Some(data) = rx.recv().await {
+            if writer.write_all(&data).await.is_err() { break; }
+        }
+    });
+    let uid = { let mut lm = app.local_mqtt.lock().unwrap(); lm.next_id += 1; lm.next_id };
+    let auth_user = jstr(app.settings().get("mqtt_server_username"));
+    let auth_pass = jstr(app.settings().get("mqtt_server_password"));
+    let mut buf: Vec<u8> = Vec::new();
+    let mut tmp = [0u8; 4096];
+    let mut registered = false;
+    let mut client_label = String::new();
+    let mut close = false;
+    while !close {
+        let n = match reader.read(&mut tmp).await { Ok(0) | Err(_) => break, Ok(n) => n };
+        buf.extend_from_slice(&tmp[..n]);
+        while let Some((first, body)) = mqtt_take_packet(&mut buf) {
+            let ptype = first >> 4;
+            match ptype {
+                1 => {
+                    let Some((client_id, username, password)) = parse_mqtt_connect(&body) else { close = true; break; };
+                    let ok = (auth_user.is_empty() || username == auth_user) && (auth_pass.is_empty() || password == auth_pass);
+                    if !ok {
+                        let _ = tx.send(vec![0x20, 0x02, 0x00, 0x05]);
+                        app.add_log("mqtt", "warn", &format!("MQTT 伺服器拒絕用戶端 {}（帳號或密碼錯誤，來自 {}）", client_id, peer.ip()));
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        close = true; break;
+                    }
+                    let cid = if client_id.trim().is_empty() { format!("client-{}", uid) } else { client_id.clone() };
+                    { let mut lm = app.local_mqtt.lock().unwrap(); lm.clients.insert(uid, LocalMqttClient { tx: tx.clone(), subscriptions: Vec::new(), client_id: cid.clone(), username: username.clone(), remote: peer.ip().to_string(), connected_at: now_ts() }); }
+                    let active = app.local_mqtt.lock().unwrap().clients.len() as u64;
+                    { let mut r = app.receivers.lock().unwrap(); r.mqtt.connections += 1; r.mqtt.active = active; }
+                    registered = true; client_label = cid;
+                    let _ = tx.send(vec![0x20, 0x02, 0x00, 0x00]);
+                    app.add_log("mqtt", "info", &format!("MQTT 伺服器：用戶端 {} 已連線（{}）", client_label, peer.ip()));
+                }
+                3 => {
+                    if !registered { close = true; break; }
+                    let qos = (first >> 1) & 0x03;
+                    let mut pos = 0usize;
+                    let Some(topic) = mqtt_read_str(&body, &mut pos) else { continue; };
+                    if qos > 0 {
+                        if pos + 2 > body.len() { continue; }
+                        let pid = u16::from_be_bytes([body[pos], body[pos+1]]); pos += 2;
+                        if qos == 1 { let _ = tx.send(mqtt_packet(0x40, &pid.to_be_bytes())); }
+                        else { let _ = tx.send(mqtt_packet(0x50, &pid.to_be_bytes())); }
+                    }
+                    let payload = &body[pos..];
+                    { let mut r = app.receivers.lock().unwrap(); r.mqtt.frames += 1; }
+                    app.ingest_payload(payload, "mqtt-srv", &topic);
+                }
+                8 => {
+                    if !registered || body.len() < 2 { close = true; break; }
+                    let pid = u16::from_be_bytes([body[0], body[1]]);
+                    let mut pos = 2usize;
+                    let mut subs: Vec<String> = Vec::new();
+                    let mut granted: Vec<u8> = Vec::new();
+                    while pos < body.len() {
+                        let Some(f) = mqtt_read_str(&body, &mut pos) else { break; };
+                        if pos >= body.len() { break; }
+                        let q = body[pos]; pos += 1;
+                        granted.push(if q > 0 { 1 } else { 0 });
+                        if !subs.contains(&f) { subs.push(f); }
+                    }
+                    { let mut lm = app.local_mqtt.lock().unwrap(); if let Some(c) = lm.clients.get_mut(&uid) { for s in &subs { if !c.subscriptions.contains(s) { c.subscriptions.push(s.clone()); } } } }
+                    let mut b = pid.to_be_bytes().to_vec(); b.extend_from_slice(&granted);
+                    let _ = tx.send(mqtt_packet(0x90, &b));
+                }
+                10 => {
+                    if !registered || body.len() < 2 { close = true; break; }
+                    let pid = u16::from_be_bytes([body[0], body[1]]);
+                    let mut pos = 2usize; let mut subs: Vec<String> = Vec::new();
+                    while pos < body.len() { let Some(f) = mqtt_read_str(&body, &mut pos) else { break; }; subs.push(f); }
+                    { let mut lm = app.local_mqtt.lock().unwrap(); if let Some(c) = lm.clients.get_mut(&uid) { c.subscriptions.retain(|s| !subs.contains(s)); } }
+                    let _ = tx.send(mqtt_packet(0xB0, &pid.to_be_bytes()));
+                }
+                12 => { let _ = tx.send(vec![0xD0, 0x00]); }
+                14 => { close = true; break; }
+                _ => {}
+            }
+        }
+    }
+    if registered {
+        { let mut lm = app.local_mqtt.lock().unwrap(); lm.clients.remove(&uid); }
+        let active = app.local_mqtt.lock().unwrap().clients.len() as u64;
+        { let mut r = app.receivers.lock().unwrap(); r.mqtt.active = active; }
+        app.add_log("mqtt", "info", &format!("MQTT 伺服器：用戶端 {} 已斷線", client_label));
+    }
+    drop(tx);
+    writer_task.abort();
+    let _ = writer_task.await;
+}
+
 
 #[derive(Clone)]
 struct MqttHandle {
@@ -236,6 +430,7 @@ struct App {
     mqtt_info: Mutex<Value>,
     discovery_debug: Mutex<Value>,
     receivers: Mutex<Receivers>,
+    local_mqtt: Mutex<LocalMqttState>,
     et2200: ET2200Client,
     started: f64,
 }
@@ -257,7 +452,7 @@ impl App {
             if !s.is_object() { *s = json!({}); }
             if let Some(m) = s.as_object_mut() {
                 for k in m.keys().filter(|k| k.starts_with("builtin_mqtt_")).cloned().collect::<Vec<_>>() { m.remove(&k); }
-                for k in ["mqtt_client_enabled", "local_poll_enabled", "local_poll_interval"] { m.remove(k); }
+                for k in ["mqtt_client_enabled", "local_poll_enabled", "local_poll_interval", "et_reconnect_interval"] { m.remove(k); }
             }
             let defs = default_settings();
             for (k, v) in defs.as_object().unwrap() {
@@ -295,7 +490,7 @@ impl App {
                 poll_cursor: None, poll_pending: None, poll_next_round: 0.0,
             }),
             mqtt: Mutex::new(None), mqtt_info: Mutex::new(json!({"host": "", "port": 1883, "username": "", "topics": [], "last_error": null})),
-            discovery_debug: Mutex::new(json!({})), receivers: Mutex::new(Receivers::default()),
+            discovery_debug: Mutex::new(json!({})), receivers: Mutex::new(Receivers::default()), local_mqtt: Mutex::new(LocalMqttState::default()),
         });
         app.add_log("system", "info", &format!("add-on 已啟動（v{}）", VERSION));
         app
@@ -339,6 +534,44 @@ impl App {
     fn mqtt_publish_json(&self, topic: &str, value: &Value, retain: bool) -> bool {
         let s = match value { Value::String(x) => x.clone(), other => serde_json::to_string(other).unwrap_or_default() };
         self.mqtt_publish_bytes(topic, s.into_bytes(), retain)
+    }
+    fn local_mqtt_topics(&self) -> Vec<String> {
+        let g = self.local_mqtt.lock().unwrap();
+        let mut out = Vec::new();
+        for c in g.clients.values() { for s in &c.subscriptions { if !s.is_empty() && !s.contains('+') && !s.contains('#') && !out.contains(s) { out.push(s.clone()); } } }
+        out
+    }
+    fn local_mqtt_publish(&self, topic: &str, payload: &[u8]) -> bool {
+        let g = self.local_mqtt.lock().unwrap();
+        let mut delivered = false;
+        for c in g.clients.values() {
+            if c.subscriptions.iter().any(|f| mqtt_topic_matches(f, topic)) {
+                if c.tx.send(mqtt_publish_packet(topic, payload)).is_ok() { delivered = true; }
+            }
+        }
+        delivered
+    }
+    fn combined_poll_topics(&self, st: &State) -> Vec<String> {
+        let mut out = Self::poll_topics_locked(st);
+        for x in self.local_mqtt_topics() { if !x.is_empty() && !out.contains(&x) { out.push(x); } }
+        out
+    }
+    fn poll_publish_bytes(&self, topic: &str, payload: Vec<u8>) -> bool {
+        let local = self.local_mqtt_publish(topic, &payload);
+        let remote = self.mqtt_publish_bytes(topic, payload, false);
+        local || remote
+    }
+    fn ingest_payload(&self, payload: &[u8], via: &str, topic: &str) {
+        let raw = parse_hex_payload(payload);
+        let mut buf = raw.clone();
+        let frames = rtu::extract_frames(&mut buf);
+        if frames.len() > 1 {
+            for fr in frames { self.handle_frame(&fr, via, topic); }
+        } else if frames.len() == 1 && frames[0].len() != raw.len() {
+            self.handle_frame(&frames[0], via, topic);
+        } else {
+            self.handle_frame(payload, via, topic);
+        }
     }
 
     fn publish_state_node(&self, node: &str, dev_id: &str, values: &Value) {
@@ -507,8 +740,8 @@ impl App {
         let timeout = jf(settings.get("poll_timeout")).unwrap_or(3.0).clamp(0.1, 3600.0);
         let poll_interval = jf(settings.get("poll_interval")).unwrap_or(10.0).clamp(0.1, 3600.0);
         if !global_enabled { st.poll_pending = None; return; }
-        if !self.mqtt_connected() { st.poll_pending = None; return; }
-        let topics = Self::poll_topics_locked(&st);
+        if !self.mqtt_connected() && self.local_mqtt_topics().is_empty() { st.poll_pending = None; return; }
+        let topics = self.combined_poll_topics(&st);
         if topics.is_empty() { st.poll_pending = None; return; }
         let mut pollable: Vec<Value> = st.config.get("devices").and_then(|v| v.as_array())
             .map(|a| a.iter().filter(|d| jbool(d.get("enabled"), true) && d.get("local_poll").and_then(|x| x.as_bool()) != Some(false)).cloned().collect())
@@ -556,7 +789,7 @@ impl App {
         let did = jstr(dev.get("id"));
         let slave = jint(dev.get("slave_id")).unwrap_or(0);
         let mut sent = 0u64;
-        for tp in &topics { for req in &reqs { if self.mqtt_publish_bytes(tp, req.clone(), false) { sent += 1; } } }
+        for tp in &topics { for req in &reqs { if self.poll_publish_bytes(tp, req.clone()) { sent += 1; } } }
         let ts = now_ts();
         let timeouts = jint(st.poll_stats.get("timeouts")).unwrap_or(0);
         st.poll_pending = Some(json!({"device_id": did, "slave": slave, "started": ts, "expected": reqs.len(), "replies": 0}));
@@ -732,7 +965,7 @@ impl App {
                     Ok(Event::Incoming(Packet::Publish(p))) => {
                         let t = p.topic.clone();
                         if t.contains("/sub/") || t.ends_with("/sub") { continue; }
-                        app.handle_frame(&p.payload, "mqtt", &t);
+                        app.ingest_payload(&p.payload, "mqtt", &t);
                     }
                     Ok(Event::Incoming(Packet::Disconnect)) => {
                         conn2.store(false, Ordering::Relaxed);
@@ -771,19 +1004,23 @@ impl App {
         *self.mqtt_info.lock().unwrap() = json!({"host": host, "port": port, "username": username, "topics": topics, "last_error": err, "mode": mode});
         if !host.is_empty() { self.start_mqtt(host, port, username, password, topics, format!("{}/status", node)); }
         let s = self.settings();
-        let tcp_en = jbool(s.get("tcp_listen_enabled"), true);
+        let tcp_en = jbool(s.get("tcp_listen_enabled"), false);
         let tcp_port = jint(s.get("tcp_listen_port")).unwrap_or(19000) as u16;
         let udp_en = jbool(s.get("udp_listen_enabled"), true);
         let udp_port = jint(s.get("udp_listen_port")).unwrap_or(19001) as u16;
-        self.apply_receivers(tcp_en, tcp_port, udp_en, udp_port).await;
+        let mqtt_en = jbool(s.get("mqtt_server_enabled"), false);
+        let mqtt_port = jint(s.get("mqtt_server_port")).unwrap_or(1884) as u16;
+        self.apply_receivers(tcp_en, tcp_port, udp_en, udp_port, mqtt_en, mqtt_port).await;
     }
 
-    async fn apply_receivers(self: &Arc<Self>, tcp_en: bool, tcp_port: u16, udp_en: bool, udp_port: u16) {
+    async fn apply_receivers(self: &Arc<Self>, tcp_en: bool, tcp_port: u16, udp_en: bool, udp_port: u16, mqtt_en: bool, mqtt_port: u16) {
+        { self.local_mqtt.lock().unwrap().clients.clear(); }
         {
             let mut r = self.receivers.lock().unwrap();
             for h in r.tasks.drain(..) { h.abort(); }
-            r.tcp = RecvInfo { enabled: tcp_en, port: tcp_port, running: false, connections: 0, frames: 0, last_error: None };
-            r.udp = RecvInfo { enabled: udp_en, port: udp_port, running: false, connections: 0, frames: 0, last_error: None };
+            r.tcp = RecvInfo { enabled: tcp_en, port: tcp_port, running: false, connections: 0, active: 0, frames: 0, last_error: None };
+            r.udp = RecvInfo { enabled: udp_en, port: udp_port, running: false, connections: 0, active: 0, frames: 0, last_error: None };
+            r.mqtt = RecvInfo { enabled: mqtt_en, port: mqtt_port, running: false, connections: 0, active: 0, frames: 0, last_error: None };
         }
         if tcp_en {
             let app = self.clone();
@@ -795,9 +1032,9 @@ impl App {
                         loop {
                             match listener.accept().await {
                                 Ok((mut sock, peer)) => {
-                                    { let mut r = app.receivers.lock().unwrap(); r.tcp.connections += 1; }
-                                    let app = app.clone(); let ip = peer.ip().to_string();
-                                    tokio::spawn(async move {
+                                    { let mut r = app.receivers.lock().unwrap(); r.tcp.connections += 1; r.tcp.active += 1; }
+                                    let app_conn = app.clone(); let ip = peer.ip().to_string();
+                                    let hconn = tokio::spawn(async move {
                                         let mut buf: Vec<u8> = Vec::new(); let mut tmp = [0u8; 4096];
                                         loop {
                                             match tokio::io::AsyncReadExt::read(&mut sock, &mut tmp).await {
@@ -806,13 +1043,15 @@ impl App {
                                                     buf.extend_from_slice(&tmp[..n]);
                                                     let frames = rtu::extract_frames(&mut buf);
                                                     for fr in frames {
-                                                        { let mut r = app.receivers.lock().unwrap(); r.tcp.frames += 1; }
-                                                        app.handle_frame(&fr, "tcp", &format!("tcp:{}", ip));
+                                                        { let mut r = app_conn.receivers.lock().unwrap(); r.tcp.frames += 1; }
+                                                        app_conn.handle_frame(&fr, "tcp", &format!("tcp:{}", ip));
                                                     }
                                                 }
                                             }
                                         }
+                                        { let mut r = app_conn.receivers.lock().unwrap(); r.tcp.active = r.tcp.active.saturating_sub(1); }
                                     });
+                                    app.receivers.lock().unwrap().tasks.push(hconn.abort_handle());
                                 }
                                 Err(e) => { { let mut r = app.receivers.lock().unwrap(); r.tcp.last_error = Some(e.to_string()); } tokio::time::sleep(Duration::from_millis(100)).await; }
                             }
@@ -852,6 +1091,33 @@ impl App {
             });
             self.receivers.lock().unwrap().tasks.push(h.abort_handle());
         }
+        if mqtt_en {
+            let app = self.clone();
+            let bindaddr = format!("0.0.0.0:{}", mqtt_port);
+            let h = tokio::spawn(async move {
+                match tokio::net::TcpListener::bind(&bindaddr).await {
+                    Ok(listener) => {
+                        { let mut r = app.receivers.lock().unwrap(); r.mqtt.running = true; }
+                        app.add_log("mqtt", "info", &format!("MQTT 伺服器已監聽 :{}", mqtt_port));
+                        loop {
+                            match listener.accept().await {
+                                Ok((sock, peer)) => {
+                                    let a = app.clone();
+                                    let hconn = tokio::spawn(async move { handle_local_mqtt_connection(a, sock, peer).await; });
+                                    app.receivers.lock().unwrap().tasks.push(hconn.abort_handle());
+                                }
+                                Err(e) => { { let mut r = app.receivers.lock().unwrap(); r.mqtt.last_error = Some(e.to_string()); } tokio::time::sleep(Duration::from_millis(100)).await; }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        { let mut r = app.receivers.lock().unwrap(); r.mqtt.last_error = Some(e.to_string()); }
+                        app.add_log("mqtt", "warn", &format!("MQTT 伺服器無法監聽 :{}：{}", mqtt_port, e));
+                    }
+                }
+            });
+            self.receivers.lock().unwrap().tasks.push(h.abort_handle());
+        }
     }
 
     async fn start_background(self: &Arc<Self>) {
@@ -859,16 +1125,9 @@ impl App {
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
             app.apply_services().await;
-            let app2 = app.clone();
-            tokio::spawn(async move {
-                loop {
-                    app2.refresh_et2200().await;
-                    let ok = app2.state.lock().unwrap().et_last_ok == Some(true);
-                    let reconnect = app2.settings().get("et_reconnect_interval").and_then(|v| jf(Some(v))).unwrap_or(30.0).clamp(0.1, 3600.0);
-                    let wait = if ok { 30.0 } else { reconnect };
-                    tokio::time::sleep(Duration::from_secs_f64(wait)).await;
-                }
-            });
+            // ET2200 Web connection is deliberately manual-only. The old
+            // background HTTP poll forced a login every 30s and kept dropping
+            // the device's short-lived Web session; no automatic requests here.
             let app3 = app.clone();
             tokio::spawn(async move { loop { app3.poll_tick(); tokio::time::sleep(Duration::from_millis(200)).await; } });
             let app4 = app.clone();
@@ -884,7 +1143,6 @@ impl App {
                 }
             });
             tokio::time::sleep(Duration::from_secs(1)).await;
-            app.refresh_et2200().await;
             if app.mqtt_connected() { app.publish_all_discovery(); }
         });
     }
@@ -920,14 +1178,14 @@ impl App {
         let rec = self.receivers.lock().unwrap();
         let mut frame_slaves: Vec<i64> = st.frames_log.iter().filter_map(|r| jint(r.get("slave"))).collect();
         frame_slaves.sort_unstable(); frame_slaves.dedup();
-        let tojson = |r: &RecvInfo| json!({"enabled": r.enabled, "port": r.port, "running": r.running, "connections": r.connections, "frames": r.frames, "last_error": r.last_error});
-        let mut udpj = tojson(&rec.udp); if let Some(m) = udpj.as_object_mut() { m.remove("connections"); }
+        let tojson = |r: &RecvInfo| json!({"enabled": r.enabled, "port": r.port, "running": r.running, "connections": r.connections, "active": r.active, "frames": r.frames, "last_error": r.last_error});
+        let mut udpj = tojson(&rec.udp); if let Some(m) = udpj.as_object_mut() { m.remove("connections"); m.remove("active"); }
         json!({
             "version": VERSION, "uptime": (now_ts() - self.started) as i64,
             "mqtt": {"connected": connected, "mode": mode, "host": mh, "port": mp, "username": mu, "topics": topics, "last_error": last_error},
             "mqtt_discovery": self.discovery_debug.lock().unwrap().clone(),
-            "local_poll": {"enabled": global_poll_enabled && !enabled_devs.is_empty(), "global_enabled": global_poll_enabled, "timeout": poll_timeout, "interval": poll_interval, "count": enabled_devs.len(), "devices": poll_devs, "topics": Self::poll_topics_locked(&st), "stats": st.poll_stats},
-            "receivers": {"tcp": tojson(&rec.tcp), "udp": udpj},
+            "local_poll": {"enabled": global_poll_enabled && !enabled_devs.is_empty(), "global_enabled": global_poll_enabled, "timeout": poll_timeout, "interval": poll_interval, "count": enabled_devs.len(), "devices": poll_devs, "topics": self.combined_poll_topics(&st), "stats": st.poll_stats},
+            "receivers": {"tcp": tojson(&rec.tcp), "udp": udpj, "mqtt": tojson(&rec.mqtt)},
             "et2200": st.et_cache, "et2200_ts": st.et_cache_ts, "stats": st.stats,
             "device_count": devices.len(), "register_count": regs,
             "start_map": st.start_map, "heartbeat": st.heartbeat, "last_values": st.last_values,
@@ -1094,7 +1352,7 @@ async fn api_ingest(AxState(app): AxState<AppState>, body: axum::body::Bytes) ->
 }
 
 async fn api_et2200(AxState(app): AxState<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
-    let need = q.contains_key("refresh") || !jbool(app.state.lock().unwrap().et_cache.get("ok"), false);
+    let need = q.contains_key("refresh");
     if need { app.refresh_et2200().await; }
     resp(app.state.lock().unwrap().et_cache.clone())
 }
@@ -1230,11 +1488,15 @@ async fn api_settings(AxState(app): AxState<AppState>, Json(body): Json<Value>) 
         let p = if v.is_null() { Some(1883) } else { jint(Some(v)) };
         match p { Some(p) if (1..=65535).contains(&p) => { s["mqtt_client_port"] = json!(p); }, _ => return err_resp(StatusCode::BAD_REQUEST, "mqtt_client_port 必須是數字 / 需在 1~65535") }
     }
-    if let Some(v) = bm.get("et_reconnect_interval") {
-        match jf(Some(v)) { Some(t) if t.is_finite() && (0.1..=3600.0).contains(&t) => { s["et_reconnect_interval"] = json!(t); }, _ => return err_resp(StatusCode::BAD_REQUEST, "et_reconnect_interval 必須是 0.1~3600 的秒數") }
+    for key in ["tcp_listen_enabled", "udp_listen_enabled", "mqtt_server_enabled"] { if let Some(v) = bm.get(key) { s[key] = json!(parse_bool_body(v)); } }
+    for key in ["mqtt_server_username"] {
+        if let Some(v) = bm.get(key) { let sv = match v { Value::Null => "".into(), Value::String(x) => x.trim().to_string(), other => other.to_string() }; s[key] = json!(sv); }
     }
-    for key in ["tcp_listen_enabled", "udp_listen_enabled"] { if let Some(v) = bm.get(key) { s[key] = json!(parse_bool_body(v)); } }
-    for key in ["tcp_listen_port", "udp_listen_port"] {
+    if let Some(v) = bm.get("mqtt_server_password") {
+        let sv = match v { Value::Null => "".to_string(), Value::String(x) => x.clone(), other => other.to_string() };
+        s["mqtt_server_password"] = json!(sv);
+    }
+    for key in ["tcp_listen_port", "udp_listen_port", "mqtt_server_port"] {
         if let Some(v) = bm.get(key) {
             match jint(Some(v)) { Some(p) if (1..=65535).contains(&p) => { s[key] = json!(p); }, _ => return err_resp(StatusCode::BAD_REQUEST, &format!("{} 必須是數字 / 需在 1~65535", key)) }
         }
@@ -1309,10 +1571,10 @@ async fn api_debug_modbus(AxState(app): AxState<AppState>, Json(body): Json<Valu
     }
     let req = req.unwrap_or_default();
     let req_hex = hex_upper(&req);
-    let topics = app.poll_topics();
+    let topics = { let st = app.state.lock().unwrap(); app.combined_poll_topics(&st) };
     let started = now_ts();
     let mut sent = 0u32;
-    { let _ = app.mqtt_handle(); for t in &topics { if app.mqtt_publish_bytes(t, req.clone(), false) { sent += 1; } } }
+    { for t in &topics { if app.poll_publish_bytes(t, req.clone()) { sent += 1; } } }
     if sent == 0 {
         return resp(json!({"ok": false, "sent": 0, "request": req_hex, "error": "尚未送出：沒有已連線的 MQTT client，或 ET2200 沒有可用的 MQTT sub 主題（Socket 可能停用）"}));
     }
