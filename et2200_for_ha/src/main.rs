@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
-const VERSION: &str = "2.6.1";
+const VERSION: &str = "2.6.2";
 const TYPE_CHOICES: [&str; 7] = ["uint16", "int16", "uint32", "int32", "float32", "float64", "bool"];
 const DEVICE_CLASSES: [&str; 23] = ["", "temperature", "humidity", "pressure", "dew_point", "moisture", "illuminance",
     "co2", "voltage", "current", "power", "energy", "apparent_power", "frequency", "battery", "pm10", "pm25",
@@ -283,7 +283,7 @@ struct State {
     device_log: HashMap<String, VecDeque<Value>>,
     poll_stats: Value,
     last_poll: HashMap<String, f64>,
-    last_ingest: Option<(String, String, Instant)>,
+    recent_ingest: VecDeque<(String, String, Instant)>,
     system_log: VecDeque<Value>,
     et_last_ok: Option<bool>,
     net_online: Option<bool>,
@@ -485,7 +485,7 @@ impl App {
                 start_map: HashMap::new(), heartbeat: json!([]), stats: Stats::default(), last_values: json!({}),
                 frames_log: VecDeque::new(), device_log: HashMap::new(),
                 poll_stats: json!({"last_ts": 0.0, "sent": 0, "requests": 0, "topics": []}),
-                last_poll: HashMap::new(), last_ingest: None,
+                last_poll: HashMap::new(), recent_ingest: VecDeque::new(),
                 system_log, et_last_ok: None, net_online: None,
                 poll_cursor: None, poll_pending: None, poll_next_round: 0.0,
             }),
@@ -808,12 +808,15 @@ impl App {
         let hexstr = hex_upper(&raw);
         let node_prefix = { let n = self.setting_str("node_prefix"); if n.is_empty() { "et2200_for_ha".to_string() } else { n } };
         let mut st = self.state.lock().unwrap();
-        if let Some((lh, lv, t0)) = &st.last_ingest {
-            if lh == &hexstr && lv == via && t0.elapsed().as_secs_f64() < 0.05 {
-                return json!({"ts": now_ts(), "via": via, "topic": topic, "hex": hexstr, "ok": true, "duplicate": true});
-            }
+        // ET2200 with both pub0/pub1 configured can report the same reply twice,
+        // interleaved with other replies. Suppress any identical raw frame seen
+        // in the last 400 ms, not just an immediately consecutive duplicate.
+        if st.recent_ingest.iter().any(|(lh, lv, t0)| lh == &hexstr && lv == via && t0.elapsed().as_secs_f64() < 0.4) {
+            return json!({"ts": now_ts(), "via": via, "topic": topic, "hex": hexstr, "ok": true, "duplicate": true});
         }
-        st.last_ingest = Some((hexstr.clone(), via.to_string(), Instant::now()));
+        st.recent_ingest.retain(|(_, _, t0)| t0.elapsed().as_secs_f64() < 0.6);
+        st.recent_ingest.push_back((hexstr.clone(), via.to_string(), Instant::now()));
+        while st.recent_ingest.len() > 64 { st.recent_ingest.pop_front(); }
         st.stats.frames_total += 1;
         let frame_limit = jint(st.config.get("settings").and_then(|s| s.get("frame_log_limit"))).unwrap_or(120).clamp(30, 1000) as usize;
         let parsed = rtu::parse_response(&raw);
@@ -1518,7 +1521,7 @@ async fn api_clear(AxState(app): AxState<AppState>) -> Response {
     st.stats.frames_total = 0; st.stats.frames_decoded = 0; st.stats.frames_invalid = 0; st.stats.states_published = 0;
     st.frames_log.clear(); st.last_values = json!({}); st.device_log.clear();
     st.poll_stats["last_ts"] = json!(0.0); st.poll_stats["sent"] = json!(0);
-    st.last_poll.clear(); st.last_ingest = None;
+    st.last_poll.clear(); st.recent_ingest.clear();
     resp(json!({"ok": true, "stats": st.stats}))
 }
 
